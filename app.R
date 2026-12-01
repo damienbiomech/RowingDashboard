@@ -123,7 +123,7 @@ domestic_races_db <- load_domestic_races()
 
 ###############################################################################
 
-### Import Database Data ###
+### Import Data ###
 
 ## AMS Download ##
 

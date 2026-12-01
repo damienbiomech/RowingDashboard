@@ -230,25 +230,60 @@ df_strength <- bind_rows(df_strength, strength_gender_means)
 
 # Step 3: MSK Screening
 AMS_MSK <- fetch_ams_event_data(form_name = "Rowing - MSK Screening")
+metric_list <- data.frame(test = c("Thoracic Rotation","Active Slump",
+                                   "Thomas Hip Extension",
+                                   "Hip Flexion","Hip Internal Rotation",
+                                   "Ankle Dorsiflexion","Active Knee Extension Left","Active Knee Extension Right",
+                                   "Sit & Reach","Long Sit Rockover"),
+                          unit = c("°","°",
+                                   "°",
+                                   "°","°",
+                                   "°","°",
+                                   "°",
+                                   "cm","cm"),
+                          region = c("Thoracic / Rib", "Lumbar / Pelvis",
+                                     "Hip",
+                                     "Hip","Hip",
+                                     "Knee / Ankle",
+                                     "Knee / Ankle","Knee / Ankle",
+                                     "Lumbar / Pelvis","Lumbar / Pelvis"))
+                                     
+df_MSK <- AMS_MSK %>% rename(name = about) %>% 
+  mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
+  select(date, name, starts_with(metric_list$test)) %>%
+  select(-contains("strength"))
 
-df_MSK <- AMS_MSK %>% rename(Name = about) %>% 
-  mutate(Date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
-  select(Date, Name, starts_with(c("Thoracic Rotation","Active Slump",
-                                      "Thomas Hip","Hip Flexion Left",
-                                      "Hip Flexion Right","Hip Internal Rotation",
-                                      "Active Knee","Ankle Dorsiflexion",
-                                      "Sit & Reach","Long Sit Rockover")))
+########################
 
-df_MSK <- left_join(df_MSK, Club_list, by = "Name") %>% 
-  dplyr::filter(!is.na(Club))
+# Save for report card #
+MSK_csv <- df_MSK %>% 
+  pivot_longer(cols = any_of(starts_with(metric_list$test)),
+               names_to = "test", values_to = "value") %>%
+  mutate(
+    Side = case_when(
+      str_detect(test, regex("\\bRight\\b", ignore_case = TRUE)) ~ "right",
+      str_detect(test, regex("\\bLeft\\b", ignore_case = TRUE))  ~ "left",
+      TRUE ~ "left"),
+    test = str_remove(test, regex("\\s+(Left|Right)\\b", ignore_case = TRUE))) %>%
+  pivot_wider(names_from = Side,
+              values_from = value,
+              values_fn = ~ dplyr::first(na.omit(.x)))
+MSK_csv <- left_join(MSK_csv,metric_list,by="test")
+MSK_csv <- left_join(MSK_csv,Athlete_ID,by="name")
+
+########################
+
+df_MSK <- left_join(df_MSK, Club_list, by = "name") %>% 
+  dplyr::filter(!is.na(club))
 
 MSK_gender_means <- df_MSK %>%
-  group_by(Gender) %>%
+  group_by(sex) %>%
   summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)),
-            Name = "Squad Mean",
-            Date = as.Date(NA))
+            name = "Squad Mean",
+            date = as.Date(NA))
 
 df_msk <- bind_rows(df_MSK, MSK_gender_means)
+
 
 # Step 4: Force Decks Trials
 

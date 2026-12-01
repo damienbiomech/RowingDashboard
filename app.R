@@ -227,6 +227,7 @@ strength_gender_means <- df_strength %>%
 
 df_strength <- bind_rows(df_strength, strength_gender_means)
 
+
 # Step 3: MSK Screening
 AMS_MSK <- fetch_ams_event_data(form_name = "Rowing - MSK Screening")
 

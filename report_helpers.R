@@ -1658,14 +1658,7 @@ load_domestic_races <- function(path_to_db = get_domestic_race_db_path()) {
 }
 
 get_dashboard_db_path <- function() {
-  candidate_paths <- c(
-    "C:/Rowing_Data/DB/Rowing_Dashboard.db",
-    "./data/Rowing_Dashboard.db"
-  )
-  valid <- candidate_paths[file.exists(candidate_paths)]
-  if (length(valid) > 0) return(normalizePath(valid[1], winslash = "/"))
-  if (dir.exists("C:/Rowing_Data/DB")) return("C:/Rowing_Data/DB/Rowing_Dashboard.db")
-  "./data/Rowing_Dashboard.db"
+  candidate_paths <- c("Rowing_Dashboard.db")
 }
 
 init_dashboard_db <- function(db_path = get_dashboard_db_path()) {

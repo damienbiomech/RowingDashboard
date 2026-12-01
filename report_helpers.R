@@ -1625,8 +1625,17 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
 # SQLite Database Helpers (Domestic Races, Physiology Profile & Comments)
 # ==============================================================================
 
+# Path to SQLite Domestic Race database
 get_domestic_race_db_path <- function() {
-  candidate_paths <- c("Rowing_Domestic_Race.db")
+  LUDIS_KEY <- Sys.getenv("LUDIS_API_TOKEN")
+  dataset_id <- "90c3600"
+  filename <- "Rowing_Domestic_Race.db"
+  dataset_url = "https://prod-backend.ludisanalytics.com/v2/api/ludisurl/%s?filePath=%s"
+  url_file <- sprintf(dataset_url, dataset_id, filename)
+  resp <- request(url_file) |> 
+    req_headers(`x-api-key` = LUDIS_KEY) |> 
+    req_perform()
+  return(resp_body_string(resp))
 }
 
 load_domestic_races <- function(path_to_db = get_domestic_race_db_path()) {
@@ -1657,8 +1666,17 @@ load_domestic_races <- function(path_to_db = get_domestic_race_db_path()) {
   df
 }
 
+# Path to SQLite Dashboard database
 get_dashboard_db_path <- function() {
-  candidate_paths <- c("Rowing_Dashboard.db")
+  LUDIS_KEY <- Sys.getenv("LUDIS_API_TOKEN")
+  dataset_id <- "90c3600"
+  filename <- "Rowing_Dashboard.db"
+  dataset_url = "https://prod-backend.ludisanalytics.com/v2/api/ludisurl/%s?filePath=%s"
+  url_file <- sprintf(dataset_url, dataset_id, filename)
+  resp <- request(url_file) |> 
+    req_headers(`x-api-key` = LUDIS_KEY) |> 
+    req_perform()
+  return(resp_body_string(resp))
 }
 
 init_dashboard_db <- function(db_path = get_dashboard_db_path()) {

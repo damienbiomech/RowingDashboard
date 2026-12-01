@@ -1,4 +1,4 @@
-# NSWIS Rowing Dashboard — Helper functions for MSK & Trunk dashboard rendering
+# NSWIS Rowing Dashboard â Helper functions for MSK & Trunk dashboard rendering
 
 library(tidyverse)
 # Ensure dplyr functions are not masked by stats, signal, or data.table
@@ -75,25 +75,25 @@ norm_trunk_test <- function(t) {
   case_when(
     grepl("prone", t, ignore.case = TRUE) ~ "Prone endurance",
     grepl("supine", t, ignore.case = TRUE) ~ "Supine endurance",
-    grepl("left", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold – left",
-    grepl("right", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold – right",
+    grepl("left", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold â left",
+    grepl("right", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold â right",
     TRUE ~ t
   )
 }
 
 fmt_dshort <- function(d) {
-  if (is.null(d) || length(d) == 0 || is.na(d)) return("–")
+  if (is.null(d) || length(d) == 0 || is.na(d)) return("â")
   d <- to_date(d)
   paste(as.integer(format(d, "%d")), format(d, "%b"))
 }
 
 fmt_num <- function(x, dp = 0) {
-  if (is.null(x) || length(x) == 0 || is.na(x)) return("–")
+  if (is.null(x) || length(x) == 0 || is.na(x)) return("â")
   formatC(x, format = "f", digits = dp, big.mark = ",")
 }
 
 sgn <- function(x, dp = 0) {
-  if (is.null(x) || length(x) == 0 || is.na(x)) return("–")
+  if (is.null(x) || length(x) == 0 || is.na(x)) return("â")
   paste0(ifelse(x >= 0, "+", ""), formatC(x, format = "f", digits = dp))
 }
 
@@ -102,7 +102,7 @@ esc <- function(x) htmltools::htmlEscape(x %||% "")
 `%||%` <- function(a, b) if (is.null(a) || !length(a) || all(is.na(a))) b else a
 nz_dp  <- function(x) if (isTRUE(x %% 1 != 0)) 1 else 0
 
-FLAG_LABEL <- c(g = "Green", a = "Amber", r = "Red", n = "–")
+FLAG_LABEL <- c(g = "Green", a = "Amber", r = "Red", n = "â")
 FLAG_COL   <- c(g = "#1E9E5A", a = "#E89B0C", r = "#D6334A", n = "#5B6478")
 
 pill <- function(f, label = FLAG_LABEL[f], cls = "") {
@@ -236,8 +236,8 @@ render_msk_dashboard_html <- function(ath_name, msk_data, benchmarks_data, comme
     "Hip flexion" = "Hip flexion",
     "Hip Internal Rotation" = "Hip IR",
     "Hip IR" = "Hip IR",
-    "Thomas Hip Extension" = "Thomas test – hip extension",
-    "Thomas test – hip extension" = "Thomas test – hip extension",
+    "Thomas Hip Extension" = "Thomas test â hip extension",
+    "Thomas test â hip extension" = "Thomas test â hip extension",
     "Active Knee Extension" = "Active knee extension (AKE)",
     "Active knee extension (AKE)" = "Active knee extension (AKE)",
     "Active Knee Extension Left" = "Active knee extension (AKE)",
@@ -268,7 +268,7 @@ render_msk_dashboard_html <- function(ath_name, msk_data, benchmarks_data, comme
       ),
       unit = case_when(
         grepl("Ankle|Dorsiflexion|Sit.*Reach", test, ignore.case = TRUE) ~ "cm",
-        TRUE ~ "°"
+        TRUE ~ "Â°"
       )
     ) %>%
     left_join(select(mb, test, direction, green, amber, green_hi, amber_hi, label), by = "test") %>%
@@ -277,7 +277,7 @@ render_msk_dashboard_html <- function(ath_name, msk_data, benchmarks_data, comme
       worst  = case_when(!bilateral ~ left, direction == "lower" ~ pmax(left, right), TRUE ~ pmin(left, right)),
       asym   = ifelse(bilateral & direction != "binary", abs(left - right) / pmax(left, right) * 100, NA_real_),
       f      = worst2(flag(worst, direction, green, amber, green_hi, amber_hi), asym_flag(asym)),
-      short  = sub(" – .*$", "", test),
+      short  = sub(" â .*$", "", test),
       display_test = coalesce(test_display_map[test], test)
     )
   
@@ -311,16 +311,16 @@ render_msk_dashboard_html <- function(ath_name, msk_data, benchmarks_data, comme
       
       if (bin) {
         l_str <- if (x$left > 0) "Pos" else "Neg"
-        r_str <- if (is.na(x$right)) "–" else if (x$right > 0) "Pos" else "Neg"
+        r_str <- if (is.na(x$right)) "â" else if (x$right > 0) "Pos" else "Neg"
         rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
                                 row_cls, test_label, l_str, r_str, std_label))
       } else if (is.na(x$right)) {
-        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "Â°") "Â°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
         rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td colspan="2">%s</td><td>%s</td></tr>',
                                 row_cls, test_label, l_str, std_label))
       } else {
-        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
-        r_str <- paste0(fmt_num(x$right, nz_dp(x$right)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "Â°") "Â°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        r_str <- paste0(fmt_num(x$right, nz_dp(x$right)), if (nzchar(x$unit %||% "") && x$unit == "Â°") "Â°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
         rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
                                 row_cls, test_label, l_str, r_str, std_label))
       }
@@ -341,9 +341,9 @@ render_msk_dashboard_html <- function(ath_name, msk_data, benchmarks_data, comme
       
       unit_s <- if (nzchar(last_pt$unit %||% "")) paste0(" ", last_pt$unit) else ""
       meta_str <- if (!is.na(ch)) {
-        sprintf('%s · %s%s since %s', status_word, sgn(ch, nz_dp(ch)), unit_s, fmt_dshort(first_pt$date))
+        sprintf('%s Â· %s%s since %s', status_word, sgn(ch, nz_dp(ch)), unit_s, fmt_dshort(first_pt$date))
       } else {
-        sprintf('%s · Latest %s', status_word, fmt_dshort(last_pt$date))
+        sprintf('%s Â· Latest %s', status_word, fmt_dshort(last_pt$date))
       }
       
       svg_code <- svg_msk_trend(dt, bt)
@@ -414,7 +414,7 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
            date = to_date(date)) %>%
     left_join(select(tb, norm_test, direction, green, amber), by = "norm_test") %>%
     mutate(f = flag(value, direction, green, amber),
-           test = factor(norm_test, levels = c("Prone endurance", "Supine endurance", "Side hold – left", "Side hold – right")))
+           test = factor(norm_test, levels = c("Prone endurance", "Supine endurance", "Side hold â left", "Side hold â right")))
   
   trunk_card_html <- function(t) {
     d <- dplyr::filter(tr_a, test == t) %>% arrange(date)
@@ -427,11 +427,11 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
       first <- d_num[1, ]
       ch <- last$value - first$value
       to_green <- if (last$f != "g" && nrow(b) > 0 && !is.na(b$green[1])) {
-        sprintf(" · <b>%s s</b> to green", max(0, b$green[1] - last$value))
+        sprintf(" Â· <b>%s s</b> to green", max(0, b$green[1] - last$value))
       } else ""
       
       paste0('<div class="tcard z-', last$f, '"><h3>', esc(t), pill(last$f), '</h3>',
-             sprintf('<div class="meta">Latest <b>%s s</b> · %s s since first test%s</div>',
+             sprintf('<div class="meta">Latest <b>%s s</b> Â· %s s since first test%s</div>',
                      last$value, sgn(ch), to_green),
              svg_trunk(d_num, b), '</div>')
     } else {
@@ -448,7 +448,7 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
   trunk_cols <- levels(tr_a$test)
   trows <- vapply(seq_len(nrow(tw)), function(i) {
     vals <- vapply(trunk_cols, function(col_nm) {
-      if (col_nm %in% names(tw)) fmt_num(tw[[col_nm]][i]) else "–"
+      if (col_nm %in% names(tw)) fmt_num(tw[[col_nm]][i]) else "â"
     }, character(1))
     paste0("<tr><td>", fmt_dshort(tw$date[i]), "</td>", paste0("<td>", vals, "</td>", collapse = ""), "</tr>")
   }, character(1))
@@ -462,22 +462,22 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
   if (!nzchar(c_txt)) {
     tr_latest <- tr_a %>% dplyr::filter(!is.na(value)) %>% group_by(test) %>% slice_max(date, n = 1, with_ties = FALSE) %>% ungroup()
     grn_cnt <- sum(tr_latest$f == "g")
-    c_txt <- sprintf("Trunk endurance testing history across %d recorded session(s). Latest status: %d test(s) at benchmark standard (≥ 150 s).",
+    c_txt <- sprintf("Trunk endurance testing history across %d recorded session(s). Latest status: %d test(s) at benchmark standard (â¥ 150 s).",
                      nrow(tw), grn_cnt)
   }
 
   paste0(
     '<div class="report-dashboard-container">',
-    '<h2 class="sec">Trunk Capacity — Time Series</h2>',
+    '<h2 class="sec">Trunk Capacity â Time Series</h2>',
     '<div class="tgrid">', paste(vapply(levels(tr_a$test), trunk_card_html, character(1)), collapse = ""), '</div>',
     '<div class="legend">',
-    '<span><i style="background:var(--green)"></i>Green ≥ 150 s</span>',
-    '<span><i style="background:var(--amber)"></i>Amber 90–149 s</span>',
+    '<span><i style="background:var(--green)"></i>Green â¥ 150 s</span>',
+    '<span><i style="background:var(--amber)"></i>Amber 90â149 s</span>',
     '<span><i style="background:var(--red)"></i>Red &lt; 90 s</span>',
-    '<span>Card colour = latest result · dashed lines = zone thresholds</span>',
+    '<span>Card colour = latest result Â· dashed lines = zone thresholds</span>',
     '</div>',
     '<h2 class="sec">Session Data (seconds)</h2>',
-    '<table class="st"><thead><tr><th>Session</th><th>Prone endurance</th><th>Supine endurance</th><th>Side hold – left</th><th>Side hold – right</th></tr></thead><tbody>',
+    '<table class="st"><thead><tr><th>Session</th><th>Prone endurance</th><th>Supine endurance</th><th>Side hold â left</th><th>Side hold â right</th></tr></thead><tbody>',
     paste(trows, collapse = ""),
     '</tbody></table>',
     '</div>'
@@ -542,8 +542,8 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     "2000 m avg power" = "2000 m avg power",
     "5000 m erg" = "5000 m ergometer",
     "30R20 distance" = "30 min rate 20 distance",
-    "VO2max" = "VO₂max",
-    "VO2max (relative)" = "VO₂max (relative)",
+    "VO2max" = "VOâmax",
+    "VO2max (relative)" = "VOâmax (relative)",
     "LT1 power" = "LT1 power (2 mmol)",
     "LT2 power" = "LT2 power (4 mmol)",
     "Peak power (7 strokes)" = "Peak power (7 strokes)",
@@ -569,7 +569,7 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     r <- ph_tbl[ph_tbl$test == t, , drop = FALSE]
     if (nrow(r) > 0 && !is.na(r$f[1])) r$f[1] else "n"
   }
-  fmt_time <- function(s) ifelse(is.na(s), "–", { s <- round(s, 1); sprintf("%d:%04.1f", as.integer(s %/% 60), s %% 60) })
+  fmt_time <- function(s) ifelse(is.na(s), "â", { s <- round(s, 1); sprintf("%d:%04.1f", as.integer(s %/% 60), s %% 60) })
 
   t2k <- phc("2000 m erg")
   t5k <- phc("5000 m erg")
@@ -577,7 +577,7 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
   vo2_rel <- phc("VO2max (relative)")
   vo2_abs <- phc("VO2max")
   lt2 <- phc("LT2 power")
-  lt2_sub <- if (!is.na(bw) && bw > 0 && !is.na(lt2)) sprintf("%.2f W/kg", lt2 / bw) else "–"
+  lt2_sub <- if (!is.na(bw) && bw > 0 && !is.na(lt2)) sprintf("%.2f W/kg", lt2 / bw) else "â"
 
   kpi_tile <- function(label, val, unit, sub, f_cls) {
     u_html <- if (nzchar(unit)) sprintf("<small>%s</small>", esc(unit)) else ""
@@ -586,15 +586,15 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
   }
 
   kp <- paste0(
-    kpi_tile("2000 m erg", fmt_time(t2k), "", if (!is.na(t2k) && !is.na(phc("2000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t2k - phc("2000 m erg", "previous"), 1)) else "–", phf("2000 m erg")),
-    kpi_tile("5000 m erg", fmt_time(t5k), "", if (!is.na(t5k) && !is.na(phc("5000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t5k - phc("5000 m erg", "previous"), 1)) else "–", phf("5000 m erg")),
-    kpi_tile("30R20", fmt_num(d30), "m", if (is.na(d30) || d30 <= 0) "–" else sprintf("%s /500m avg", fmt_time(1800 / (d30 / 500))), phf("30R20 distance")),
-    kpi_tile("VO₂max", fmt_num(vo2_rel, 1), "mL/kg/min", if (!is.na(vo2_abs)) sprintf("%s L/min", fmt_num(vo2_abs, 2)) else "–", phf("VO2max (relative)")),
+    kpi_tile("2000 m erg", fmt_time(t2k), "", if (!is.na(t2k) && !is.na(phc("2000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t2k - phc("2000 m erg", "previous"), 1)) else "â", phf("2000 m erg")),
+    kpi_tile("5000 m erg", fmt_time(t5k), "", if (!is.na(t5k) && !is.na(phc("5000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t5k - phc("5000 m erg", "previous"), 1)) else "â", phf("5000 m erg")),
+    kpi_tile("30R20", fmt_num(d30), "m", if (is.na(d30) || d30 <= 0) "â" else sprintf("%s /500m avg", fmt_time(1800 / (d30 / 500))), phf("30R20 distance")),
+    kpi_tile("VOâmax", fmt_num(vo2_rel, 1), "mL/kg/min", if (!is.na(vo2_abs)) sprintf("%s L/min", fmt_num(vo2_abs, 2)) else "â", phf("VO2max (relative)")),
     kpi_tile("LT2 power", fmt_num(lt2), "W", lt2_sub, phf("LT2 power"))
   )
 
   ph_fmt <- function(val, u = "") {
-    if (is.null(val) || length(val) == 0 || is.na(val)) return("–")
+    if (is.null(val) || length(val) == 0 || is.na(val)) return("â")
     if (identical(u, "s")) fmt_time(val)
     else if (u %in% c("mL/kg/min", "L/min")) fmt_num(val, 1)
     else fmt_num(val)
@@ -605,9 +605,9 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     tr_label <- paste0(esc(x$label), if (x$unit != "s" && nzchar(x$unit)) paste0(" (", esc(x$unit), ")") else "")
     tr_prev <- ph_fmt(x$previous, x$unit)
     tr_curr <- paste0("<b>", ph_fmt(x$current, x$unit), "</b>")
-    tr_tgt <- if (is.na(x$target)) "–" else ph_fmt(x$target, x$unit)
-    tr_pct <- if (is.na(x$pct)) "–" else sprintf("%.1f%%", x$pct)
-    tr_flag <- if (x$f == "n") "–" else pill(x$f)
+    tr_tgt <- if (is.na(x$target)) "â" else ph_fmt(x$target, x$unit)
+    tr_pct <- if (is.na(x$pct)) "â" else sprintf("%.1f%%", x$pct)
+    tr_flag <- if (x$f == "n") "â" else pill(x$f)
     sprintf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
             tr_label, tr_prev, tr_curr, tr_tgt, tr_pct, tr_flag)
   }, character(1))
@@ -619,7 +619,7 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
   }
   if (!nzchar(c_txt)) {
     c_txt <- sprintf("Physiology testing history across recorded sessions. Latest 2000m erg: %s (Benchmark: %s).",
-                     fmt_time(phc("2000 m erg")), if (is.na(phc("2000 m erg", "target"))) "–" else fmt_time(phc("2000 m erg", "target")))
+                     fmt_time(phc("2000 m erg")), if (is.na(phc("2000 m erg", "target"))) "â" else fmt_time(phc("2000 m erg", "target")))
   }
 
   paste0(
@@ -636,7 +636,7 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
 
 
 # ==============================================================================
-# S&C Dashboard Helpers — Strength & Countermovement Jump (sample_sc_card format)
+# S&C Dashboard Helpers â Strength & Countermovement Jump (sample_sc_card format)
 # ==============================================================================
 
 render_strength_dashboard_html <- function(ath_name, sc_data = NULL, bm_lookup = NULL, club_df = NULL) {
@@ -830,8 +830,8 @@ render_strength_dashboard_html <- function(ath_name, sc_data = NULL, bm_lookup =
     if (parent) parent.append(e);
     return e;
   };
-  const fmt = (v, d = 0) => v == null || !isFinite(v) ? "—" : (+v).toFixed(d);
-  const fmtD = (s) => s ? new Date(s + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  const fmt = (v, d = 0) => v == null || !isFinite(v) ? "â" : (+v).toFixed(d);
+  const fmtD = (s) => s ? new Date(s + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "â";
   
   const tip = document.getElementById("sc-str-tip");
   const showTip = (ev, html) => {
@@ -901,7 +901,7 @@ render_strength_dashboard_html <- function(ath_name, sc_data = NULL, bm_lookup =
           fill: "var(--squad)"
         }, svg);
         el("path", { d: `M${x(sq.med)},${y - 7} l5,7 l-5,7 l-5,-7 z`, fill: "var(--squadline)" }, svg);
-        bindTip(band, `<b>NSWIS squad ${D.sex === "Male" ? "men" : "women"} — ${s.label}</b><br>median ${fmt(sq.med, 0)} ${s.unit} · middle 50% ${fmt(sq.q1, 0)}–${fmt(sq.q3, 0)} ${s.unit}<br>current tested 1RMs, n ${sq.n}`);
+        bindTip(band, `<b>NSWIS squad ${D.sex === "Male" ? "men" : "women"} â ${s.label}</b><br>median ${fmt(sq.med, 0)} ${s.unit} Â· middle 50% ${fmt(sq.q1, 0)}â${fmt(sq.q3, 0)} ${s.unit}<br>current tested 1RMs, n ${sq.n}`);
       }
       
       // Benchmark lines
@@ -917,7 +917,7 @@ render_strength_dashboard_html <- function(ath_name, sc_data = NULL, bm_lookup =
         const mk = el("circle", { cx: x(athV), cy: y, r: 7, fill: "var(--accent)", stroke: "var(--card)", "stroke-width": 2 }, svg);
         el("text", { x: W - R + 14, y: y + 2, class: "ink", style: "font-weight:800;font-size:13.5px" }, svg).textContent = `${fmt(athV, 0)} ${s.unit}`;
         el("text", { x: W - R + 14, y: y + 17, style: "font-size:11px;fill:var(--muted)" }, svg).textContent = sq.med != null ? `squad ${fmt(sq.med, 0)} ${s.unit} (n ${sq.n})` : `squad: n ${sq.n || 0}`;
-        bindTip(mk, `<b>${s.label}</b> — ${fmt(athV, 0)} ${s.unit} (tested 1RM)<br>${fmtD(s.value.date)}<br>Squad median: ${sq.med != null ? fmt(sq.med, 0) + " " + s.unit : "—"}`);
+        bindTip(mk, `<b>${s.label}</b> â ${fmt(athV, 0)} ${s.unit} (tested 1RM)<br>${fmtD(s.value.date)}<br>Squad median: ${sq.med != null ? fmt(sq.med, 0) + " " + s.unit : "â"}`);
       } else {
         el("text", { x: W - R + 14, y: y + 2, style: "font-size:12px;fill:var(--muted);font-weight:600" }, svg).textContent = "not tested";
         if (sq.n) {
@@ -972,7 +972,7 @@ render_jumps_dashboard_html <- function(ath_name, fdecks_data = NULL, bm_lookup 
   }
   
   j_map <- list(
-    list(key="pti", names=c("CMJ Concentric Impulse", "Concentric Impulse", "Positive take-off impulse"), label="Concentric impulse", unit="N·s"),
+    list(key="pti", names=c("CMJ Concentric Impulse", "Concentric Impulse", "Positive take-off impulse"), label="Concentric impulse", unit="NÂ·s"),
     list(key="jh", names=c("CMJ Max Jump Height (Imp-Mom)", "Max Jump Height (Imp-Mom)", "Jump height (Imp-Mom)", "CMJ Jump Height"), label="Jump height (Imp-Mom)", unit="cm"),
     list(key="cmf", names=c("CMJ Concentric Mean Force", "Concentric Mean Force"), label="Concentric mean force", unit="N"),
     list(key="pp", names=c("CMJ Peak Power", "Peak Power"), label="Peak power", unit="W")
@@ -1151,7 +1151,7 @@ render_jumps_dashboard_html <- function(ath_name, fdecks_data = NULL, bm_lookup 
 
 <section class="card">
   <h2>Countermovement jump</h2>
-  <p class="note" id="sc-j-note">7-session rolling mean · Countermovement Jump (CMJ)</p>
+  <p class="note" id="sc-j-note">7-session rolling mean Â· Countermovement Jump (CMJ)</p>
   <div class="chips noprint" id="sc-j-chips"></div>
   <div class="legend">
     <span><i style="background:var(--accent)"></i>this athlete, 7-session rolling mean</span>
@@ -1175,8 +1175,8 @@ render_jumps_dashboard_html <- function(ath_name, fdecks_data = NULL, bm_lookup 
     if (parent) parent.append(e);
     return e;
   };
-  const fmt = (v, d = 1) => v == null || !isFinite(v) ? "—" : (+v).toFixed(d);
-  const fmtD = (s) => s ? new Date(s + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  const fmt = (v, d = 1) => v == null || !isFinite(v) ? "â" : (+v).toFixed(d);
+  const fmtD = (s) => s ? new Date(s + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "â";
   const ord = (n) => n + (["th","st","nd","rd"][((n % 100) - 20) % 10] || ["th","st","nd","rd"][n % 100] || "th");
   
   const tip = document.getElementById("sc-jumps-tip");
@@ -1314,9 +1314,9 @@ render_jumps_dashboard_html <- function(ath_name, fdecks_data = NULL, bm_lookup 
       const sn = j.squad_now || {};
       const statItems = [
         ["Current (7-session mean)", `${fmt(lastR.r, dpv)} <span class="s">${j.unit}</span>`, `to ${fmtD(lastR.d)}`],
-        ["Baseline", j.base != null ? `${fmt(j.base, dpv)} <span class="s">${j.unit}</span>` : "—", "median of prior sessions"],
-        [`Squad median (${D.sex === "Male" ? "men" : "women"})`, sn.med != null ? `${fmt(sn.med, dpv)} <span class="s">${j.unit}</span>` : "—", sn.med != null ? `n ${sn.n} with a recent block` : `n ${sn.n || 0}`],
-        ["Squad percentile", j.percentile != null ? ord(j.percentile) : "—", `of ${sn.n || "—"} · athlete included`]
+        ["Baseline", j.base != null ? `${fmt(j.base, dpv)} <span class="s">${j.unit}</span>` : "â", "median of prior sessions"],
+        [`Squad median (${D.sex === "Male" ? "men" : "women"})`, sn.med != null ? `${fmt(sn.med, dpv)} <span class="s">${j.unit}</span>` : "â", sn.med != null ? `n ${sn.n} with a recent block` : `n ${sn.n || 0}`],
+        ["Squad percentile", j.percentile != null ? ord(j.percentile) : "â", `of ${sn.n || "â"} Â· athlete included`]
       ];
       statsEl.innerHTML = statItems.map(([k, v, s]) => `<div><span class="k">${k}</span><span class="v">${v}</span> <span class="s">${s}</span></div>`).join("");
     }
@@ -1432,7 +1432,7 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
   
   # Format calculations
   time_to_fmt <- function(secs) {
-    if (is.na(secs) || !is.finite(secs) || secs <= 0) return("–")
+    if (is.na(secs) || !is.finite(secs) || secs <= 0) return("â")
     m <- secs %/% 60
     s <- secs %% 60
     sprintf("%02d:%04.1f", as.integer(m), s)
@@ -1447,7 +1447,7 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
   
   valid_times <- ath_races[!is.na(ath_races$time_s) & ath_races$time_s > 0, ]
   best_row <- if (nrow(valid_times) > 0) valid_times[order(valid_times$time_s), ][1, ] else NULL
-  best_time_str <- if (!is.null(best_row)) time_to_fmt(best_row$time_s) else "–"
+  best_time_str <- if (!is.null(best_row)) time_to_fmt(best_row$time_s) else "â"
   best_event_str <- if (!is.null(best_row)) best_row$event else ""
   
   # Calculate approximate % GMS if not present
@@ -1477,7 +1477,7 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
   }, numeric(1))
   
   peak_gms <- if (any(!is.na(ath_races$calc_gms))) max(ath_races$calc_gms, na.rm = TRUE) else NA_real_
-  peak_gms_str <- if (!is.na(peak_gms)) paste0(sprintf("%.1f", peak_gms), "%") else "–"
+  peak_gms_str <- if (!is.na(peak_gms)) paste0(sprintf("%.1f", peak_gms), "%") else "â"
   
   # KPI Row HTML
   kpi_html <- sprintf('
@@ -1549,9 +1549,9 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
     
     date_val <- to_date(r$date)
     date_disp <- if (!is.na(date_val)) format(date_val, "%d/%m/%Y") else as.character(r$date)
-    margin_disp <- if (is.na(r$margin_s) || r$margin_s == 0) "–" else sprintf("+%.2fs", r$margin_s)
+    margin_disp <- if (is.na(r$margin_s) || r$margin_s == 0) "â" else sprintf("+%.2fs", r$margin_s)
     time_disp <- time_to_fmt(r$time_s)
-    gms_disp <- if (!is.na(r$calc_gms)) paste0(sprintf("%.1f", r$calc_gms), "%") else "–"
+    gms_disp <- if (!is.na(r$calc_gms)) paste0(sprintf("%.1f", r$calc_gms), "%") else "â"
     
     sprintf(
       '<tr>
@@ -1597,9 +1597,9 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
   )
   
   boat_tag <- if (!is.null(boat_filter) && nzchar(boat_filter) && boat_filter != "All") {
-    sprintf("%s · %s", htmltools::htmlEscape(ath_name), htmltools::htmlEscape(boat_filter))
+    sprintf("%s Â· %s", htmltools::htmlEscape(ath_name), htmltools::htmlEscape(boat_filter))
   } else {
-    sprintf("%s · All Boat Classes", htmltools::htmlEscape(ath_name))
+    sprintf("%s Â· All Boat Classes", htmltools::htmlEscape(ath_name))
   }
   
   full_html <- sprintf('
@@ -1626,13 +1626,7 @@ render_domestic_racing_dashboard_html <- function(ath_name, races_df = NULL, ath
 # ==============================================================================
 
 get_domestic_race_db_path <- function() {
-  candidate_paths <- c(
-    "C:/Rowing_Data/DB/Rowing_Domestic_Race.db",
-    "./data/Rowing_Domestic_Race.db",
-    "../Rowing_Manager/Rowing_Domestic_Race.db"
-  )
-  valid <- candidate_paths[file.exists(candidate_paths)]
-  if (length(valid) > 0) normalizePath(valid[1], winslash = "/") else candidate_paths[1]
+  candidate_paths <- c("Rowing_Domestic_Race.db")
 }
 
 load_domestic_races <- function(path_to_db = get_domestic_race_db_path()) {
@@ -1817,7 +1811,7 @@ comments_panel_ui <- function(id, area_label = "Area") {
       style = "display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;",
       shiny::tags$h4(
         style = "margin:0; font-size:15px; font-weight:700; color:#001550;",
-        paste0("Practitioner Comments — ", area_label)
+        paste0("Practitioner Comments â ", area_label)
       )
     ),
     shiny::uiOutput(ns("comments_list")),

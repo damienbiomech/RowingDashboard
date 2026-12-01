@@ -150,7 +150,7 @@ fetch_ams_event_data <- function(form_name, days_back = 5, url = ams_url,
 # Step 1: Trunk Testing #
 AMS_Trunk <- fetch_ams_event_data(form_name = "NSWIS - Rowing - MSK/Trunk Testing")
 
-df_trunk <- AMS_Trunk %>% rename(Name = about) %>% 
+df_trunk <- AMS_Trunk %>% rename(name = about) %>% 
   mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
   select(date, name,`Prone Hold (Biering-Sorensen test)`,`Supine Endurance`,
          `Side Hold Left`,`Side Hold Right`) %>% 
@@ -235,11 +235,11 @@ metric_list <- data.frame(test = c("Thoracic Rotation","Active Slump",
                                    "Hip Flexion","Hip Internal Rotation",
                                    "Ankle Dorsiflexion","Active Knee Extension Left","Active Knee Extension Right",
                                    "Sit & Reach","Long Sit Rockover"),
-                          unit = c("°","°",
-                                   "°",
-                                   "°","°",
-                                   "°","°",
-                                   "°",
+                          unit = c("Â°","Â°",
+                                   "Â°",
+                                   "Â°","Â°",
+                                   "Â°","Â°",
+                                   "Â°",
                                    "cm","cm"),
                           region = c("Thoracic / Rib", "Lumbar / Pelvis",
                                      "Hip",
@@ -453,7 +453,7 @@ ui <- dashboardPage(
                                        options = list(plugins = list("remove_button")), width = "100%")),
                  column(width = 3,
                         tags$div(style = "margin-top: 25px;",
-                                 checkboxInput("set.Only2km", label = "2km Pieces (≥28 spm)", value = FALSE)))
+                                 checkboxInput("set.Only2km", label = "2km Pieces (â¥28 spm)", value = FALSE)))
                ),
                uiOutput("SummaryCards"),
                uiOutput("SummaryArchetype"),

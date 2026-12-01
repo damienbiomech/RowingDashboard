@@ -33,6 +33,16 @@ get_ludis_csv <- function(filename, dataset_id,
   fread(I(resp_body_string(resp)))
 }
 
+# Ensure dplyr functions are not masked by stats, signal, or data.table
+filter <- dplyr::filter
+lag <- dplyr::lag
+
+source("report_helpers.R")
+source("biomechanics_profile_helpers.R")
+init_dashboard_db()
+report_benchmarks <- readr::read_csv("data/report_card_benchmarks.csv", show_col_types = FALSE)
+report_comments   <- load_practitioner_comments()
+
 ###############################################################################
 
 ### Import Local Data Files ###

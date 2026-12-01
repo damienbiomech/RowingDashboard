@@ -1,0 +1,1358 @@
+---
+title: "NSWIS Rowing Athlete Report Card"   # browser-tab title (hidden on the page itself)
+params:
+  athlete_id: null      # which athlete to report on (see data/athletes.csv)
+  data_dir: "data"      # folder holding the CSV files
+  data_sources: null    # optional in-memory list of data frames
+  assets_dir: "assets"   # letterhead images + font
+  areas: ["Musculoskeletal Screening","Trunk Capacity","Strength & Conditioning","Physiology","Biomechanics","Race Results"] # select area to include in report
+output:
+  html_document:
+    theme: null
+    highlight: null
+    mathjax: null
+    section_divs: false
+    self_contained: true
+    css: assets/report.css
+---
+
+<!--
+  NSWIS Rowing Athlete Report Card
+  ---------------------------------
+  Renders a 7-page, A4, NSWIS-branded report for ONE athlete:
+    1 Summary · 2 MSK screening · 3 Trunk capacity · 4 Strength & conditioning
+    5 Physiology · 6 Biomechanics · 7 Race results
+  All numbers come from the CSV files in `data/`; all green/amber/red cut-offs come
+  from data/report_card_benchmarks.csv. Practitioner comments come from data/comments.csv.
+  Render one athlete:   rmarkdown::render("NSWIS_Report_Card.Rmd", params = list(athlete_id = "X02"))
+  Render everyone:      source("render_reports.R")
+  Print to PDF:         open the HTML in Chrome/Edge > Print > Save as PDF (A4, margins none,
+                        "Background graphics" on) — or let render_reports.R do it with pagedown.
+-->
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, results = "asis")
+suppressPackageStartupMessages({
+  library(dplyr); library(tidyr); library(readr); library(ggplot2)
+})
+
+# Returns a data.frame subset for athlete id, or NULL if no rows found.
+get_athlete_data <- function(df, id_col = "athlete_id", id = params$athlete_id) {
+  if (is.null(df) || nrow(df) == 0 || !id_col %in% names(df)) return(NULL)
+  sub <- df[as.character(df[[id_col]]) == as.character(id), , drop = FALSE]
+  if (nrow(sub) == 0) return(NULL)
+  sub
+}
+has_athlete_data <- function(df, id_col = "athlete_id", id = params$athlete_id) {
+  !is.null(get_athlete_data(df, id_col, id))
+}
+
+# ---- Report settings (edit here) -------------------------------------------------
+ASYM_AMBER <- 10              # MSK & trunk side-hold L/R asymmetry (%) at/above which -> amber
+ASYM_RED   <- 15              # ... above which -> red
+RACE_RATE  <- 36              # stroke rate used for biomechanics flags and KPI tiles
+POWER_RATE_FRACTION <- c(`20` = 0.55, `28` = 0.78, `36` = 1)  # target power at each rate, as share of race-rate target
+SUMMARY_LAST_N_RACES <- 3     # race-results status on the summary uses only the last N races
+AREA_RED_SHARE   <- 0.34      # summary: area = "Action" when this share (or more) of its flags are red
+AREA_GREEN_SHARE <- 0.60      # summary: area = "On track" when no reds and this share (or more) are green
+
+# ---- Brand colours ----------------------------------------------------------------
+COL   <- c(g = "#1E9E5A", a = "#E89B0C", r = "#D6334A", n = "#9AA4B2")
+BLUE  <- "#0024D3"; CYAN <- "#00B0F0"; INK <- "#141B2D"; MUTED <- "#5B6478"; GRID <- "#E3E8F0"
+FLAG_LABEL <- c(g = "Green", a = "Amber", r = "Red", n = "–")
+RANK  <- c(n = 0, g = 1, a = 2, r = 3)
+```
+
+```{r helpers, include=FALSE}
+# ---- flags --------------------------------------------------------------------------
+# direction: higher (green >= green, amber >= amber) | lower (green <= green, amber <= amber)
+#            range (green within green..green_hi, amber within amber..amber_hi) | binary (0 = clear)
+flag <- function(v, direction, green, amber, green_hi = NA, amber_hi = NA) {
+  case_when(
+    is.na(v) | is.na(direction)                               ~ "n",
+    direction == "higher" & v >= green                        ~ "g",
+    direction == "higher" & v >= amber                        ~ "a",
+    direction == "higher"                                     ~ "r",
+    direction == "lower"  & v <= green                        ~ "g",
+    direction == "lower"  & v <= amber                        ~ "a",
+    direction == "lower"                                      ~ "r",
+    direction == "range"  & v >= green & v <= green_hi        ~ "g",
+    direction == "range"  & v >= amber & v <= amber_hi        ~ "a",
+    direction == "range"                                      ~ "r",
+    direction == "binary" & v <= green                        ~ "g",
+    direction == "binary"                                     ~ "r",
+    TRUE                                                      ~ "n")
+}
+worst2 <- function(a, b) {               # the more severe of two flag vectors
+  if (length(a) == 0 && length(b) == 0) return("n")
+  if (length(a) == 0) a <- "n"
+  if (length(b) == 0) b <- "n"
+  a[is.na(a)] <- "n"; b[is.na(b)] <- "n"
+  as.character(unname(ifelse(RANK[a] >= RANK[b], a, b)))
+}
+asym_flag <- function(p) case_when(is.na(p) ~ "n", p > ASYM_RED ~ "r", p >= ASYM_AMBER ~ "a", TRUE ~ "g")
+area_status <- function(fl) {
+  fl <- fl[!is.na(fl) & fl != "n"]; n <- max(length(fl), 1)
+  r <- sum(fl == "r"); g <- sum(fl == "g")
+  if (r / n >= AREA_RED_SHARE) "r" else if (r == 0 && g / n >= AREA_GREEN_SHARE) "g" else "a"
+}
+# pace (m) -> watts helper (used by physiology conversions)
+watts <- function(t, d) 2.8 / (t / d)^3
+# in setup or helpers chunk
+ph_order <- c("2000 m erg", "2000 m avg power", "5000 m erg", "30R20 distance", 
+              "VO2max", "VO2max (relative)", "LT1 power", "LT2 power", 
+              "Peak power (7 strokes)", "Heart rate max")
+# setup / helpers chunk
+PH_LABEL <- c(
+  "2000 m erg" = "2000 m ergometer",
+  "2000 m avg power" = "2000 m avg power",
+  "5000 m erg" = "5000 m ergometer",
+  "30R20 distance" = "30 min rate 20 distance",
+  "VO2max" = "VO₂max",
+  "VO2max (relative)" = "VO₂max (relative)",
+  "LT1 power" = "LT1 power (2 mmol)",
+  "LT2 power" = "LT2 power (4 mmol)",
+  "Peak power (7 strokes)" = "Peak power (7 strokes)",
+  "Heart rate max" = "Heart rate max"
+)
+
+# ---- formatting ---------------------------------------------------------------------
+fmt_time  <- function(s) ifelse(is.na(s), "–", { s <- round(s, 1); sprintf("%d:%04.1f", as.integer(s %/% 60), s %% 60) })
+fmt_mmss  <- function(s) { s <- round(s); sprintf("%d:%02d", as.integer(s %/% 60), as.integer(s %% 60)) }
+fmt_num   <- function(x, dp = 0) ifelse(is.na(x), "–", formatC(x, format = "f", digits = dp, big.mark = ","))
+fmt_date  <- function(d) paste(as.integer(format(d, "%d")), format(d, "%b %Y"))
+fmt_dshort <- function(d) {
+  # allow NULL
+  if (is.null(d)) return(character(0))
+
+  # try to coerce to Date vectorised
+  if (!inherits(d, "Date")) {
+    d2 <- suppressWarnings(as.Date(d))
+    # if as.Date returned all NA but some inputs were non-NA, keep d2 (NA) — handled below
+    d <- d2
+  }
+
+  # now d is a Date vector (or all NA)
+  # build result with vectorised operations
+  out <- rep("–", length(d))                # default em-dash for NA/invalid
+  ok <- !is.na(d)
+  if (any(ok)) {
+    day <- format(d[ok], "%d")
+    monyr <- format(d[ok], "%b %y")
+    out[ok] <- paste(as.integer(day), monyr)
+  }
+
+  out
+}
+
+sgn       <- function(x, dp = 0) ifelse(is.na(x), "–", paste0(ifelse(x >= 0, "+", ""), formatC(x, format = "f", digits = dp, big.mark = ",")))
+ordinal   <- function(n) paste0(n, ifelse(n %% 100 %in% 11:13, "th", c("th", "st", "nd", "rd", rep("th", 6))[n %% 10 + 1]))
+esc       <- function(x) htmltools::htmlEscape(x)
+`%||%`    <- function(a, b) if (is.null(a) || !length(a) || all(is.na(a))) b else a
+nz_dp     <- function(x) if (isTRUE(x %% 1 != 0)) 1 else 0     # 1 decimal only when needed
+
+# ---- HTML building blocks -------------------------------------------------------------
+emit  <- function(...) cat("\n```{=html}\n", paste0(..., collapse = ""), "\n```\n\n", sep = "")
+pill  <- function(f, label = FLAG_LABEL[f], cls = "") sprintf('<span class="pill %s %s">%s</span>', f, cls, label)
+dot   <- function(f) sprintf('<i class="dot %s"></i>', f)
+kpi   <- function(label, value, unit = "", sub = "", f = "") sprintf('<div class="kpi %s"><span>%s</span><b>%s<small>%s</small></b><em>%s</em></div>', f, label, value, unit, sub)
+h2    <- function(x) sprintf('<h2 class="sec">%s</h2>', x)
+notes <- function(txt, title = "Practitioner comments") sprintf('<div class="notes"><b>%s</b><span>%s</span></div>', title, esc(txt))
+legend_html <- function(items) paste0('<div class="legend">', paste(sprintf('<span><i style="background:%s"></i>%s</span>', names(items), items), collapse = ""), '</div>')
+html_table <- function(header, rows, cls = "rc") {
+  paste0('<table class="', cls, '"><thead><tr>', paste0("<th>", header, "</th>", collapse = ""),
+         "</tr></thead><tbody>", paste(rows, collapse = ""), "</tbody></table>")
+}
+tr <- function(...) paste0("<tr>", paste0("<td>", c(...), "</td>", collapse = ""), "</tr>")
+
+li <- function(x, n = length(x), total = length(x), suffix = "") {
+  x <- as.character(x)
+  shown <- head(x, n)
+  items <- paste0("<li>", shown, "</li>")
+
+  if (!is.null(total) && total > length(shown)) {
+    items <- c(items, paste0(
+      '<li class="mut">+ ', total - length(shown), suffix, "</li>"
+    ))
+  }
+
+  paste(items, collapse = "")
+}
+
+# ---- ggplot -> embedded <img> --------------------------------------------------------
+plot_img <- function(p, w, h, dpi = 220) {
+  f <- tempfile(fileext = ".png"); on.exit(unlink(f))
+  dev <- if (requireNamespace("ragg", quietly = TRUE)) ragg::agg_png else "png"
+  ggsave(f, p, width = w, height = h, units = "in", dpi = dpi, bg = "transparent", device = dev)
+  sprintf('<img src="data:image/png;base64,%s" alt="">', xfun::base64_encode(f))
+}
+theme_rc <- function(base = 7.5) {
+  theme_minimal(base_size = base) + theme(
+    plot.background  = element_rect(fill = NA, colour = NA),
+    panel.background = element_rect(fill = NA, colour = NA),
+    panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+    panel.grid.major.y = element_line(colour = GRID, linewidth = .35),
+    axis.text  = element_text(colour = MUTED, size = base * .9), axis.title = element_blank(),
+    legend.position = "bottom", legend.title = element_blank(),
+    legend.text = element_text(colour = MUTED, size = base * .9),
+    legend.key.size = unit(8, "pt"), legend.margin = margin(0, 0, 0, 0), legend.box.margin = margin(-6, 0, 0, 0),
+    plot.margin = margin(4, 8, 2, 2))
+}
+```
+
+```{r data}
+to_date <- function(d) {
+  if (inherits(d, "Date")) return(d)
+  if (is.null(d) || length(d) == 0) return(as.Date(character(0)))
+  d_char <- as.character(d)
+  res <- suppressWarnings(as.Date(d_char, format = "%Y-%m-%d"))
+  bad <- is.na(res) & !is.na(d_char) & nzchar(d_char)
+  if (any(bad)) res[bad] <- suppressWarnings(as.Date(d_char[bad], format = "%d/%m/%Y"))
+  bad <- is.na(res) & !is.na(d_char) & nzchar(d_char)
+  if (any(bad)) res[bad] <- suppressWarnings(as.Date(d_char[bad], format = "%m/%d/%Y"))
+  res
+}
+
+if (!is.null(params$data_sources)) {
+  athletes    <- params$data_sources$athletes
+  benchmarks  <- params$data_sources$benchmarks
+  msk         <- params$data_sources$msk
+  trunk       <- params$data_sources$trunk
+  sandc       <- params$data_sources$sandc %||% params$data_sources$strength_conditioning
+  physiology  <- params$data_sources$physiology
+  lactate     <- params$data_sources$lactate
+  biomech     <- params$data_sources$biomechanics %||% params$data_sources$biomech
+  force_curve <- params$data_sources$force_curve
+  races       <- params$data_sources$races
+  gms         <- params$data_sources$gms
+  comments    <- params$data_sources$comments
+} else {
+  rd <- function(f) {
+    p <- file.path(params$data_dir, f)
+    if (file.exists(p)) read_csv(p, show_col_types = FALSE, locale = locale(encoding = "UTF-8"), na = c("", "NA")) else tibble()
+  }
+  athletes   <- rd("athletes.csv")
+  benchmarks <- rd("report_card_benchmarks.csv")
+  msk        <- rd("msk.csv")
+  trunk      <- rd("trunk.csv")
+  sandc      <- rd("strength_conditioning.csv")
+  physiology <- rd("physiology.csv")
+  lactate    <- rd("lactate.csv")
+  biomech    <- rd("biomechanics.csv")
+  force_curve<- rd("force_curve.csv")
+  races      <- rd("races.csv")
+  gms        <- rd("gms.csv")
+  comments   <- rd("comments.csv")
+}
+
+if (!is.null(trunk) && "date" %in% names(trunk)) trunk <- trunk %>% mutate(date = to_date(date))
+if (!is.null(msk) && "date" %in% names(msk)) msk <- msk %>% mutate(date = to_date(date))
+if (!is.null(sandc) && "date" %in% names(sandc)) sandc <- sandc %>% mutate(date = to_date(date))
+if (!is.null(physiology) && "date" %in% names(physiology)) physiology <- physiology %>% mutate(date = to_date(date))
+if (!is.null(lactate) && "date" %in% names(lactate)) lactate <- lactate %>% mutate(date = to_date(date))
+if (!is.null(biomech) && "date" %in% names(biomech)) biomech <- biomech %>% mutate(date = to_date(date))
+if (!is.null(races) && "date" %in% names(races)) races <- races %>% mutate(date = to_date(date))
+
+ath <- filter(athletes, as.character(athlete_id) == as.character(params$athlete_id))
+ath <- ath %>% 
+  mutate(dob = to_date(dob),
+         report_date = to_date(report_date))
+
+if (nrow(ath) != 1) stop("athlete_id '", params$athlete_id, "' not found (once) in athletes.csv")
+ID <- ath$athlete_id; SEX <- ath$sex; BOAT <- ath$technical; BW <- ath$body_mass_kg
+mine <- function(df) {
+  if (is.null(df) || !is.data.frame(df) || nrow(df) == 0 || !"athlete_id" %in% names(df)) return(tibble())
+  filter(df, as.character(athlete_id) == as.character(ID))
+}
+
+WANTED_AREAS <- if (is.null(params$areas) || !length(params$areas)) {
+  c("Musculoskeletal Screening", "Trunk Capacity",
+    "Strength & Conditioning", "Physiology",
+    "Biomechanics", "Race Results")
+} else {
+  trimws(unlist(params$areas))
+}
+
+area_wanted <- function(name) name %in% WANTED_AREAS
+
+DATA_SOURCES <- list(
+  msk = get_athlete_data(msk),
+  trunk = get_athlete_data(trunk),
+  sandc = get_athlete_data(sandc),
+  physiology = get_athlete_data(physiology),
+  lactate = get_athlete_data(lactate),
+  biomechanics = get_athlete_data(biomech),
+  force_curve = get_athlete_data(force_curve),
+  races = get_athlete_data(races),
+  gms = if (nrow(gms) > 0) gms else NULL,
+  comments = if (nrow(comments) > 0) comments else NULL
+)
+# quick helpers for use later
+HAS <- function(name) !is.null(DATA_SOURCES[[name]])
+
+# benchmark rows for this athlete: sex- and boat-specific rows win over "All"
+bench_for <- function(dom) {
+  benchmarks %>%
+    filter(domain == dom, sex %in% c("All", SEX), boat_class %in% c("All", BOAT)) %>%
+    arrange(test, sex == "All", boat_class == "All") %>%
+    distinct(test, .keep_all = TRUE)
+}
+comment_for <- function(sec) {
+  x <- comments %>% filter(athlete_id == ID, section == sec) %>% pull(comment)
+  if (!length(x) || is.na(x[1])) "" else x[1]
+}
+
+# ---- athlete strip (shown at the top of every page) ----
+age_years <- function(dob, on = Sys.Date()) {
+  if (is.null(dob) || length(dob) == 0 || is.na(dob)) return(NA_integer_)
+  a <- as.integer(format(on, "%Y")) - as.integer(format(dob, "%Y"))
+  if (isTRUE(format(on, "%m%d") < format(dob, "%m%d"))) a - 1L else a
+}
+tech_label <- if (isTRUE(BOAT == "Sweep") && !is.na(ath$side) && ath$side != "") paste0("Sweep (", ath$side, " side)") else (BOAT %||% "–")
+dob_str <- if (is.null(ath$dob) || is.na(ath$dob)) "–" else sprintf("%s (%d yrs)", fmt_date(ath$dob), age_years(ath$dob))
+rep_date_str <- if (is.null(ath$report_date) || is.na(ath$report_date)) fmt_date(Sys.Date()) else fmt_date(ath$report_date)
+BW <- if (!is.na(ath$body_mass_kg) && ath$body_mass_kg > 0) ath$body_mass_kg else NA_real_
+
+ID_GRID <- paste0('<div class="idgrid">', paste(sprintf('<div class="id"><span>%s</span><b>%s</b></div>',
+  c("Athlete", "Club", "Category", "Technical", "DOB", "Sport", "Practitioner", "Report date"),
+  esc(c(ath$name, ath$club, ath$category, tech_label,
+        dob_str,
+        "Rowing", ath$practitioner, rep_date_str))), collapse = ""), "</div>")
+
+# ---- letterhead + heading font, embedded so the HTML is a single portable file ----
+b64 <- function(f, mime) paste0("data:", mime, ";base64,", xfun::base64_encode(file.path(params$assets_dir, f)))
+emit_style <- paste0(
+  '<style>@font-face{font-family:"Public Sans";font-style:italic;font-weight:800;',
+  'src:url(', b64("fonts/public-sans-latin-800-italic.woff2", "font/woff2"), ') format("woff2");}',
+  '.lh{background-image:url(', b64("nswis_header.jpg", "image/jpeg"), ')}',
+  '.lf{background-image:url(', b64("nswis_footer.jpg", "image/jpeg"), ')}</style>')
+
+page <- function(subtitle, n, ...) emit(
+  '<section class="page"><header class="lh"><div class="lh-title"><h1>NSWIS ROWING<br>ATHLETE REPORT CARD</h1>',
+  '<div class="sub">', subtitle, ' <span>Page ', n, '</span></div></div></header>',
+  '<div class="content">', ID_GRID, ..., '</div>',
+  '<footer class="lf" role="img" aria-label="#TeamNSWIS"></footer></section>')
+```
+
+```{r calc-msk, include=FALSE}
+mb <- bench_for("MSK")
+msk_df <- DATA_SOURCES$msk
+if (is.null(msk_df) || nrow(msk_df) == 0) {
+  msk_a <- tibble(test = character(0), region = character(0), left = numeric(0), right = numeric(0), date = as.Date(character(0)), direction = character(0), green = numeric(0), amber = numeric(0), f = character(0), short = character(0))
+  msk_n <- c(g = 0, a = 0, r = 0)
+  msk_all <- msk_a
+  red_tests_to_plot <- character(0)
+} else {
+  test_display_map <- c(
+    "Thoracic Rotation" = "Thoracic rotation",
+    "Thoracic rotation" = "Thoracic rotation",
+    "Long Sit Rockover" = "Long sit rockover",
+    "Long sit rockover" = "Long sit rockover",
+    "Sit & Reach" = "Sit and reach",
+    "Sit and reach" = "Sit and reach",
+    "Hip Flexion" = "Hip flexion",
+    "Hip flexion" = "Hip flexion",
+    "Hip Internal Rotation" = "Hip IR",
+    "Hip IR" = "Hip IR",
+    "Thomas Hip Extension" = "Thomas test – hip extension",
+    "Thomas test – hip extension" = "Thomas test – hip extension",
+    "Active Knee Extension" = "Active knee extension (AKE)",
+    "Active knee extension (AKE)" = "Active knee extension (AKE)",
+    "Active Knee Extension Left" = "Active knee extension (AKE)",
+    "Active Knee Extension Right" = "Active knee extension (AKE)",
+    "MHFAKE" = "Maximum hip flexion active knee extension (MHFAKE)",
+    "Maximum hip flexion active knee extension (MHFAKE)" = "Maximum hip flexion active knee extension (MHFAKE)",
+    "Active Slump" = "Active slump",
+    "Active slump" = "Active slump",
+    "Ankle Dorsiflexion" = "Ankle dorsiflexion (knee-to-wall)",
+    "Ankle dorsiflexion (knee-to-wall)" = "Ankle dorsiflexion (knee-to-wall)"
+  )
+
+  msk_all <- msk_df %>%
+    mutate(
+      date = to_date(date),
+      region = case_when(
+        grepl("Thoracic", test, ignore.case = TRUE) ~ "Thoracic Spine",
+        grepl("Rockover|Sit.*Reach", test, ignore.case = TRUE) ~ "Lumbopelvic",
+        grepl("Hip Flexion|Internal Rotation|Hip IR|Thomas", test, ignore.case = TRUE) ~ "Hip",
+        grepl("Slump|Knee Extension|AKE|MHFAKE", test, ignore.case = TRUE) ~ "Posterior Chain / Neural",
+        grepl("Ankle|Dorsiflexion", test, ignore.case = TRUE) ~ "Ankle",
+        region %in% c("Thoracic / Rib", "Thoracic Spine") ~ "Thoracic Spine",
+        region %in% c("Lumbar / Pelvis", "Lumbopelvic") ~ "Lumbopelvic",
+        region %in% c("Hip") ~ "Hip",
+        region %in% c("Posterior Chain / Neural") ~ "Posterior Chain / Neural",
+        region %in% c("Knee / Ankle", "Ankle") ~ "Ankle",
+        TRUE ~ region
+      ),
+      unit = case_when(
+        grepl("Ankle|Dorsiflexion|Sit.*Reach", test, ignore.case = TRUE) ~ "cm",
+        TRUE ~ "°"
+      )
+    ) %>%
+    left_join(select(mb, test, direction, green, amber, green_hi, amber_hi, label), by = "test") %>%
+    mutate(
+      bilateral = !is.na(right),
+      worst  = case_when(!bilateral ~ left, direction == "lower" ~ pmax(left, right), TRUE ~ pmin(left, right)),
+      asym   = ifelse(bilateral & direction != "binary", abs(left - right) / pmax(left, right) * 100, NA_real_),
+      f      = worst2(flag(worst, direction, green, amber, green_hi, amber_hi), asym_flag(asym)),
+      short  = sub(" – .*$", "", test),
+      display_test = coalesce(test_display_map[test], test))
+  msk_a <- msk_all %>% filter(date == max(date, na.rm = TRUE))
+  msk_n <- table(factor(msk_a$f, levels = c("g", "a", "r")))
+
+  cutoff_date <- max(msk_all$date, na.rm = TRUE) - 365
+  recent_reds <- msk_all %>%
+    filter(date >= cutoff_date, f == "r") %>%
+    pull(test) %>% unique()
+  if (length(recent_reds) == 0) {
+    recent_reds <- msk_all %>% filter(f == "r") %>% pull(test) %>% unique()
+  }
+  red_tests_to_plot <- head(recent_reds, 3)
+}
+
+# SVG generator for MSK trend sparkline
+svg_msk_trend <- function(d, b) {
+  d <- arrange(d, date)
+  n <- nrow(d)
+  if (n == 0) return("")
+  dir <- if (nrow(b) > 0 && !is.na(b$direction[1])) b$direction[1] else "higher"
+  grn <- if (nrow(b) > 0 && !is.na(b$green[1])) b$green[1] else 10
+  amb <- if (nrow(b) > 0 && !is.na(b$amber[1])) b$amber[1] else 0
+  vals <- c(d$worst, grn, amb)
+  vals <- vals[!is.na(vals)]
+  rng <- diff(range(vals))
+  if (rng == 0) rng <- 10
+  vmin <- min(vals) - 0.2 * rng
+  vmax <- max(vals) + 0.2 * rng
+  y_top <- 8.0; y_bot <- 102.0
+  y_val <- function(v) pmax(y_top, pmin(y_bot, y_bot - (v - vmin) / (vmax - vmin) * (y_bot - y_top)))
+  y_g <- round(y_val(grn), 1)
+  y_a <- round(y_val(amb), 1)
+  bands <- if (dir == "higher") {
+    sprintf('<rect x="34" y="%.1f" width="204" height="%.1f" fill="#E6F5EC"/><rect x="34" y="%.1f" width="204" height="%.1f" fill="#FDF0D2"/><rect x="34" y="%.1f" width="204" height="%.1f" fill="#FBE1E5"/>',
+            y_top, max(0.1, y_g - y_top), y_g, max(0.1, y_a - y_g), y_a, max(0.1, y_bot - y_a))
+  } else {
+    sprintf('<rect x="34" y="%.1f" width="204" height="%.1f" fill="#FBE1E5"/><rect x="34" y="%.1f" width="204" height="%.1f" fill="#FDF0D2"/><rect x="34" y="%.1f" width="204" height="%.1f" fill="#E6F5EC"/>',
+            y_top, max(0.1, y_a - y_top), y_a, max(0.1, y_g - y_a), y_g, max(0.1, y_bot - y_g))
+  }
+  std_line <- sprintf('<line x1="34" x2="238" y1="%.1f" y2="%.1f" stroke="#1E9E5A" stroke-width="1.2" stroke-dasharray="4 3"/><text x="30" y="%.1f" text-anchor="end" font-size="9" fill="#5B6478">%s</text>',
+                      y_g, y_g, y_g + 3, round(grn))
+  xs <- if (n == 1) 136 else round(34 + (seq_len(n) - 1) / (n - 1) * 204, 1)
+  ys <- round(y_val(d$worst), 1)
+  pts_str <- paste(sprintf("%.1f,%.1f", xs, ys), collapse = " ")
+  poly_tag <- sprintf('<polyline points="%s" fill="none" stroke="#0024D3" stroke-width="2" stroke-linejoin="round"/>', pts_str)
+  dots <- vapply(seq_len(n), function(i) {
+    dot_col <- COL[[d$f[i] %||% "n"]] %||% "#0024D3"
+    sprintf('<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s" stroke="#fff" stroke-width="1.4"/>', xs[i], ys[i], dot_col)
+  }, character(1))
+  dates <- vapply(seq_len(n), function(i) {
+    sprintf('<text x="%.1f" y="116" text-anchor="middle" font-size="9" fill="#5B6478">%s</text>', xs[i], fmt_dshort(d$date[i]))
+  }, character(1))
+  latest_val <- d$worst[n]
+  unit_str <- if (nzchar(d$unit[n] %||% "")) paste0(" ", d$unit[n]) else ""
+  latest_txt <- sprintf('<text x="%.1f" y="%.1f" text-anchor="end" font-size="10" font-weight="700" fill="#141B2D">%s%s</text>',
+                        xs[n] - 6, ys[n] - 7, latest_val, unit_str)
+  sprintf('<svg viewBox="0 0 260 124" role="img" aria-label="%s trend">%s%s%s%s%s%s</svg>',
+          esc(d$test[1]), bands, std_line, poly_tag, paste(dots, collapse = ""), paste(dates, collapse = ""), latest_txt)
+}
+```
+
+```{r calc-trunk, include=FALSE}
+norm_trunk_test <- function(t) {
+  t <- as.character(t)
+  case_when(
+    grepl("prone", t, ignore.case = TRUE) ~ "Prone endurance",
+    grepl("supine", t, ignore.case = TRUE) ~ "Supine endurance",
+    grepl("left", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold – left",
+    grepl("right", t, ignore.case = TRUE) & grepl("side", t, ignore.case = TRUE) ~ "Side hold – right",
+    TRUE ~ t
+  )
+}
+
+tb <- bench_for("Trunk") %>% mutate(norm_test = norm_trunk_test(test))
+tr_df <- DATA_SOURCES$trunk
+if (is.null(tr_df) || nrow(tr_df) == 0) {
+  tr_a <- tibble(test = factor(character(0)), norm_test = character(0), date = as.Date(character(0)), value = numeric(0), direction = character(0), green = numeric(0), amber = numeric(0), f = character(0))
+  tr_latest <- tr_a
+  side_l <- side_r <- NA_character_
+} else {
+  tr_a <- tr_df %>%
+    mutate(norm_test = norm_trunk_test(test),
+           date = to_date(date)) %>%
+    left_join(select(tb, norm_test, direction, green, amber), by = "norm_test") %>%
+    mutate(f = flag(value, direction, green, amber),
+           test = factor(norm_test, levels = c("Prone endurance", "Supine endurance", "Side hold – left", "Side hold – right")))
+  tr_latest <- tr_a %>% filter(!is.na(value)) %>% group_by(test) %>% slice_max(date, n = 1, with_ties = FALSE) %>% ungroup() %>% arrange(test)
+  side_l <- grep("left", levels(tr_a$test), ignore.case = TRUE, value = TRUE)[1]
+  side_r <- grep("right", levels(tr_a$test), ignore.case = TRUE, value = TRUE)[1]
+}
+
+svg_trunk <- function(d, b) {
+  d <- arrange(d, date)
+  d <- d[!is.na(d$value), ]
+  n <- nrow(d)
+  if (n == 0) return("")
+  b_green <- if (nrow(b) > 0 && !is.na(b$green[1])) b$green[1] else 150
+  b_amber <- if (nrow(b) > 0 && !is.na(b$amber[1])) b$amber[1] else 90
+  max_v <- max(c(d$value, b_green), na.rm = TRUE)
+  ymax <- if (max_v > 150) 200 else 150
+  y0 <- 108.0
+  y_top <- if (ymax == 200) 14.5 else 21.0
+  scale_y <- (y0 - y_top) / ymax
+  y_val <- function(v) pmax(y_top, pmin(y0, y0 - v * scale_y))
+  y_steps <- if (ymax == 200) seq(0, 200, by = 50) else seq(0, 150, by = 50)
+  grid_lines <- vapply(y_steps, function(s) {
+    yp <- round(y_val(s), 1)
+    sprintf('<line x1="34" x2="278" y1="%.1f" y2="%.1f" stroke="rgba(20,27,45,.08)"/><text x="29" y="%.1f" text-anchor="end" font-size="9" fill="#5B6478">%ds</text>', yp, yp, yp + 3, s)
+  }, character(1))
+  y_grn <- round(y_val(b_green), 1); y_amb <- round(y_val(b_amber), 1)
+  thresh_lines <- sprintf('<line x1="34" x2="278" y1="%.1f" y2="%.1f" stroke="#1E9E5A" stroke-width="1.3" stroke-dasharray="4 3"/><line x1="34" x2="278" y1="%.1f" y2="%.1f" stroke="#D6334A" stroke-width="1.3" stroke-dasharray="4 3"/>', y_grn, y_grn, y_amb, y_amb)
+  xs <- if (n == 1) 156 else round(34 + (seq_len(n) - 1) / (n - 1) * 244, 1)
+  ys <- round(y_val(d$value), 1)
+  pts_str <- paste(sprintf("%.1f,%.1f", xs, ys), collapse = " ")
+  poly_str <- sprintf("34.0,108.0 %s 278.0,108.0", pts_str)
+  polygon_tag <- sprintf('<polygon points="%s" fill="rgba(255,255,255,.6)"/>', poly_str)
+  polyline_tag <- sprintf('<polyline points="%s" fill="none" stroke="#0024D3" stroke-width="2" stroke-linejoin="round"/>', pts_str)
+  dots <- vapply(seq_len(n), function(i) {
+    dot_col <- COL[[d$f[i] %||% "n"]] %||% "#0024D3"
+    sprintf('<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s" stroke="#fff" stroke-width="1.4"/>', xs[i], ys[i], dot_col)
+  }, character(1))
+  date_labels <- vapply(seq_len(n), function(i) {
+    sprintf('<text x="%.1f" y="124" text-anchor="middle" font-size="9" fill="#5B6478">%s</text>', xs[i], fmt_dshort(d$date[i]))
+  }, character(1))
+  sprintf('<svg viewBox="0 0 300 132" role="img">%s%s%s%s%s%s</svg>',
+          paste(grid_lines, collapse = ""), thresh_lines, polygon_tag, polyline_tag, paste(dots, collapse = ""), paste(date_labels, collapse = ""))
+}
+```
+
+```{r calc-sc, include=FALSE}
+norm_sc_test <- function(t) {
+  t <- as.character(t)
+  case_when(
+    grepl("squat", t, ignore.case = TRUE) & !grepl("rel", t, ignore.case = TRUE) ~ "Back squat 1RM",
+    grepl("deadlift", t, ignore.case = TRUE) ~ "Trap bar deadlift 1RM",
+    grepl("bench pull", t, ignore.case = TRUE) ~ "Bench pull 1RM",
+    grepl("bench press", t, ignore.case = TRUE) ~ "Bench press 1RM",
+    grepl("jump height", t, ignore.case = TRUE) | grepl("^cmj height", t, ignore.case = TRUE) ~ "CMJ height",
+    grepl("imtp", t, ignore.case = TRUE) & !grepl("rel", t, ignore.case = TRUE) ~ "IMTP peak force",
+    grepl("chin|pull ups", t, ignore.case = TRUE) ~ "Pull/ Chin Ups",
+    TRUE ~ t
+  )
+}
+
+sb <- bench_for("S&C")
+sc_df <- DATA_SOURCES$sandc
+if (is.null(sc_df) || nrow(sc_df) == 0) {
+  sc_tbl <- tibble(test = character(0), norm_test = character(0), unit = character(0), previous = numeric(0), current = numeric(0), target = numeric(0), pct = numeric(0), f = character(0))
+} else {
+  prev_cur <- function(df) {
+    df %>%
+      mutate(
+        date = to_date(date),
+        norm_test = norm_sc_test(test)
+      ) %>%
+      filter(!is.na(value)) %>%
+      arrange(test, date) %>%
+      group_by(test, norm_test, unit) %>%
+      summarise(
+        previous = if (n() > 1) nth(value, -2) else NA_real_,
+        current = last(value),
+        .groups = "drop"
+      )
+  }
+  sc_tbl <- sc_df %>% prev_cur() %>%
+    left_join(select(sb, test, target, direction, green, amber, green_hi, amber_hi), by = c("norm_test" = "test")) %>%
+    mutate(
+      change = current - previous,
+      pct = ifelse(!is.na(target) & target > 0, current / target * 100, NA_real_),
+      f = flag(current, direction, green, amber, green_hi, amber_hi)
+    )
+}
+
+cur_of <- function(tbl, t) {
+  x <- tbl$current[tbl$test == t | tbl$norm_test == t]
+  if (length(x) && !is.na(x[1])) x[1] else NA_real_
+}
+brow   <- function(b, t) b[b$test == t, , drop = FALSE]
+flag_b <- function(v, b, t) { r <- brow(b, t); if (!nrow(r)) return(rep("n", length(v))); flag(v, r$direction, r$green, r$amber, r$green_hi, r$amber_hi) }
+tgt_of <- function(b, t) { r <- brow(b, t); if (nrow(r)) r$target else NA_real_ }
+rel_sq   <- if (!is.na(BW) && BW > 0) {
+  sq_v <- cur_of(sc_tbl, "Back squat 1RM")
+  if (!is.na(sq_v)) sq_v / BW else NA_real_
+} else NA_real_
+rel_imtp <- if (!is.na(BW) && BW > 0) cur_of(sc_tbl, "CMJ Peak Power") / BW else NA_real_
+
+```
+
+```{r calc-phys, include=FALSE}
+
+pb <- bench_for("Physiology")
+ph_df <- DATA_SOURCES$physiology
+if (is.null(ph_df) || nrow(ph_df) == 0) {
+  ph_tbl <- tibble(test = character(0), unit = character(0), previous = numeric(0), current = numeric(0), target = numeric(0), pct = numeric(0), f = character(0), label = character(0))
+  ph_all <- ph_raw <- tibble(test = character(0), date = as.Date(character(0)), value = numeric(0))
+} else {
+  ph_raw <- ph_df
+  ph_derived <- list()
+  p2k <- ph_raw %>% filter(test == "2000 m erg")
+  if (nrow(p2k) > 0) ph_derived[[length(ph_derived)+1]] <- p2k %>% mutate(test = "2000 m avg power", unit = "W", value = watts(value, 2000))
+  pvo2 <- ph_raw %>% filter(test == "VO2max")
+  if (nrow(pvo2) > 0 && !is.na(BW) && BW > 0) ph_derived[[length(ph_derived)+1]] <- pvo2 %>% mutate(test = "VO2max (relative)", unit = "mL/kg/min", value = value * 1000 / BW)
+  ph_all <- bind_rows(c(list(ph_raw), ph_derived))
+  ph_levels <- union(ph_order, unique(ph_all$test))
+  ph_tbl <- ph_all %>% mutate(test = factor(test, levels = ph_levels)) %>% arrange(test, date) %>%
+    group_by(test, unit) %>%
+    summarise(previous = if (n() > 1) nth(value, -2) else NA_real_, current = last(value), .groups = "drop") %>%
+    mutate(test = as.character(test)) %>%
+    left_join(select(pb, test, target, direction, green, amber, green_hi, amber_hi), by = "test") %>%
+    mutate(pct = ifelse(direction == "lower", target / current * 100, current / target * 100),
+           f   = flag(current, direction, green, amber, green_hi, amber_hi),
+           label = ifelse(test %in% names(PH_LABEL), PH_LABEL[test], test))
+}
+
+phc <- function(t, which = "current") {
+  if (!exists("ph_tbl") || is.null(ph_tbl) || nrow(ph_tbl) == 0) return(NA_real_)
+  r <- ph_tbl[ph_tbl$test == t, , drop = FALSE]
+  if (nrow(r) > 0 && which %in% names(r) && length(r[[which]]) > 0) r[[which]][1] else NA_real_
+}
+
+phf <- function(t) {
+  if (!exists("ph_tbl") || is.null(ph_tbl) || nrow(ph_tbl) == 0) return("n")
+  r <- ph_tbl[ph_tbl$test == t, , drop = FALSE]
+  if (nrow(r) > 0 && !is.na(r$f[1])) r$f[1] else "n"
+}
+
+ph_fmt <- function(val, u = "") {
+  if (is.null(val) || length(val) == 0 || is.na(val)) return("–")
+  if (identical(u, "s")) fmt_time(val)
+  else if (u %in% c("mL/kg/min", "L/min")) fmt_num(val, 1)
+  else fmt_num(val)
+}
+```
+
+```{r calc-bio, include=FALSE}
+
+if (!is.null(DATA_SOURCES$biomechanics) && 
+    nrow(DATA_SOURCES$biomechanics) > 0 && 
+    area_wanted("Biomechanics")) {
+  bb <- bench_for("Biomechanics")
+  bio_a <- DATA_SOURCES$biomechanics %>% filter(date == max(date))
+  bio_w <- bio_a %>% select(rate_spm, metric, value) %>%
+    pivot_wider(names_from = metric, values_from = value) %>% arrange(rate_spm) %>%
+    mutate(`Total arc` = abs(`Catch angle`) + `Finish angle`,
+           `Effective length` = (`Total arc` - `Catch slip` - `Finish wash`) / `Total arc` * 100)
+  RR <- if (exists("RACE_RATE") && RACE_RATE %in% bio_w$rate_spm) RACE_RATE else max(bio_w$rate_spm)
+  BIO <- tribble(~metric, ~unit, ~dp,
+    "Catch angle", "°", 0, "Finish angle", "°", 0, "Total arc", "°", 0,
+    "Catch slip", "°", 1, "Finish wash", "°", 1, "Effective length", "%", 1,
+    "Peak handle force", "N", 0, "Peak force position", "% drive", 0, "Mean power", "W", 0) %>%
+    filter(metric %in% names(bio_w))
+  at_rr <- function(m) { if (m %in% names(bio_w)) bio_w[[m]][bio_w$rate_spm == RR] else NA_real_ }
+  BIO <- BIO %>% left_join(select(bb, metric = test, direction, green, amber, green_hi, amber_hi, label), by = "metric") %>%
+    rowwise() %>% mutate(v_rr = at_rr(metric)) %>% ungroup() %>%
+    mutate(f = flag(v_rr, direction, green, amber, green_hi, amber_hi))
+  bf <- function(m) { v <- BIO$f[BIO$metric == m]; if (length(v)) v[1] else "n" }
+} else {
+  bb <- if (exists("benchmarks")) bench_for("Biomechanics") else tibble()
+  BIO <- tibble(metric = character(0), unit = character(0), dp = numeric(0), direction = character(0), green = numeric(0), amber = numeric(0), f = character(0))
+  bio_w <- tibble(rate_spm = numeric(0))
+  RR <- if (exists("RACE_RATE")) RACE_RATE else 32
+  at_rr <- function(m) NA_real_
+  bf <- function(m) "n"
+}
+```
+
+```{r calc-race, include=FALSE}
+
+rb <- bench_for("Race") %>% dplyr::filter(test == "% GMS")
+rc_df <- DATA_SOURCES$races
+if (is.null(rc_df) || nrow(rc_df) == 0) {
+  rc <- tibble(date = as.Date(character(0)), event = character(0), time_s = numeric(0), gms_s = numeric(0), pct = numeric(0), place = integer(0), regatta = character(0), final = character(0), margin_s = numeric(0), f = character(0))
+  best <- fastest <- last_r <- tibble()
+} else {
+  # Normalize boat class / event names for robust, case-insensitive matching
+  gms_lookup <- if (!is.null(gms) && nrow(gms) > 0) {
+    gms %>%
+      mutate(event_norm = toupper(trimws(gsub("[^A-Za-z0-9+-]", "", as.character(event))))) %>%
+      dplyr::distinct(event_norm, .keep_all = TRUE)
+  } else tibble(event_norm = character(0), gms_s = numeric(0))
+
+  rc <- rc_df %>%
+    mutate(event_norm = toupper(trimws(gsub("[^A-Za-z0-9+-]", "", as.character(event))))) %>%
+    arrange(date) %>%
+    left_join(dplyr::select(gms_lookup, event_norm, gms_s), by = "event_norm") %>%
+    mutate(
+      pct = case_when(
+        !is.na(gms_s) & time_s > 0 ~ round(gms_s / time_s * 100, 1),
+        "pct_gms" %in% names(rc_df) & !is.na(pct_gms) & pct_gms > 0 ~ as.numeric(pct_gms),
+        TRUE ~ NA_real_
+      ),
+      gms_s = case_when(
+        !is.na(gms_s) ~ gms_s,
+        !is.na(pct) & time_s > 0 ~ round(time_s * (pct / 100), 1),
+        TRUE ~ NA_real_
+      ),
+      f = flag(pct, rb$direction, rb$green, rb$amber)
+    )
+  best    <- if (nrow(rc) && any(!is.na(rc$pct))) rc %>% dplyr::filter(!is.na(pct)) %>% slice_max(pct, n = 1, with_ties = FALSE) else tibble()
+  fastest <- if (nrow(rc) && any(!is.na(rc$time_s))) rc %>% dplyr::filter(!is.na(time_s) & time_s > 0) %>% slice_min(time_s, n = 1, with_ties = FALSE) else tibble()
+  last_r  <- if (nrow(rc)) rc %>% slice_tail(n = 1) else tibble()
+}
+
+short_regatta <- function(x) {
+  if (is.null(x) || length(x) == 0) return(character(0))
+  sub(" Championships", " Champs", sub(" International", " Int'l", x))
+}
+
+place_f <- function(p) {
+  if (is.null(p) || length(p) == 0 || is.na(p)) return("n")
+  case_when(p <= 3 ~ "g", p <= 6 ~ "a", TRUE ~ "r")
+}
+```
+
+```{r calc-summary, include=FALSE}
+
+msk_reds <- msk_a$short[msk_a$f == "r"]
+rib <- msk_a %>% filter(direction == "binary") %>% slice_head(n = 1)
+side_l <- grep("left", levels(tr_a$test), ignore.case = TRUE, value = TRUE)[1]
+side_r <- grep("right", levels(tr_a$test), ignore.case = TRUE, value = TRUE)[1]
+tl <- function(t) tr_latest %>% filter(test == t)
+
+val_l <- tl(side_l)$value; val_r <- tl(side_r)$value
+str_l <- if (length(val_l) > 0 && !is.na(val_l[1])) paste0(val_l[1], " s") else "–"
+str_r <- if (length(val_r) > 0 && !is.na(val_r[1])) paste0(val_r[1], " s") else "–"
+f_l <- tr_latest$f[tr_latest$test == side_l]; f_r <- tr_latest$f[tr_latest$test == side_r]
+f_l <- if (length(f_l) > 0 && !is.na(f_l[1])) as.character(f_l[1]) else "n"
+f_r <- if (length(f_r) > 0 && !is.na(f_r[1])) as.character(f_r[1]) else "n"
+side_f <- as.character(worst2(f_l, f_r))
+if (length(side_f) == 0 || is.na(side_f)) side_f <- "n"
+last_n <- rc %>% slice_tail(n = SUMMARY_LAST_N_RACES)
+
+AREAS <- list(
+  if (area_wanted("Musculoskeletal Screening"))
+    list(name = "Musculoskeletal Screening", page = 2,
+         key = tibble(label = c("Screening flags", "Red flags", if (nrow(rib)) "Rib springing"),
+                      value = c(sprintf("%d green · %d amber · %d red", msk_n[["g"]], msk_n[["a"]], msk_n[["r"]]),
+                                if (length(msk_reds)) paste0(paste(head(msk_reds, 2), collapse = ", "),
+                                                             if (length(msk_reds) > 2) paste0(" +", length(msk_reds) - 2) else "") else "None",
+                                if (nrow(rib)) if (rib$f == "r") "Positive — refer" else "Clear"),
+                      f = c("n", "n", if (nrow(rib)) rib$f)),
+         all = tibble(item = msk_a$short, f = msk_a$f)),
+  if (area_wanted("Trunk Capacity"))
+    list(name = "Trunk Capacity", page = 3,
+         key = bind_rows(
+           tr_latest %>% filter(!test %in% c(side_l, side_r)) %>% head(2) %>%
+             transmute(label = sub(" endurance$", "", as.character(test)), value = paste(value, "s"), f = as.character(f)),
+           tibble(label = "Side holds L / R", value = paste0(str_l, " / ", str_r), f = side_f)),
+         all = tibble(item = as.character(tr_latest$test), f = as.character(tr_latest$f))),
+  if (area_wanted("Strength & Conditioning")) {
+    bp_v <- cur_of(sc_tbl, "Bench press 1RM")
+    dl_v <- cur_of(sc_tbl, "Trap bar deadlift 1RM")
+    lift_lbl <- if (!is.na(bp_v)) "Bench press" else if (!is.na(dl_v)) "Deadlift" else "Bench press"
+    lift_val <- if (!is.na(bp_v)) paste(fmt_num(bp_v), "kg") else if (!is.na(dl_v)) paste(fmt_num(dl_v), "kg") else "–"
+    lift_flg <- if (!is.na(bp_v)) flag_b(bp_v, sb, "Bench press 1RM") else if (!is.na(dl_v)) flag_b(dl_v, sb, "Trap bar deadlift 1RM") else "n"
+    cmj_v <- cur_of(sc_tbl, "CMJ height")
+    
+    list(name = "Strength & Conditioning", page = 4,
+         key = tibble(label = c("Relative squat", lift_lbl, "CMJ height"),
+                      value = c(if (!is.na(rel_sq)) sprintf("%.2f × BW", rel_sq) else "–",
+                                lift_val,
+                                if (!is.na(cmj_v)) paste(fmt_num(cmj_v, 1), "cm") else "–"),
+                      f = c(flag_b(rel_sq, sb, "Relative squat"),
+                            lift_flg,
+                            flag_b(cmj_v, sb, "CMJ height"))),
+         all = tibble(item = sc_tbl$test, f = sc_tbl$f))
+  },
+  if (area_wanted("Physiology"))
+    list(name = "Physiology", page = 5,
+         key = tibble(label = c("2000 m erg", "30R20", "VO₂max"),
+                      value = c(fmt_time(phc("2000 m erg")), paste(fmt_num(phc("30R20 distance")), "m"),
+                                paste(fmt_num(phc("VO2max (relative)"), 1), "mL/kg/min")),
+                      f = c(phf("2000 m erg"), phf("30R20 distance"), phf("VO2max (relative)"))),
+         all = if (nrow(ph_tbl) > 0) ph_tbl %>% filter(f != "n") %>% transmute(item = label, f = as.character(f)) else tibble(item = character(0), f = character(0))),
+  if (area_wanted("Biomechanics") || area_wanted("Biomechancis"))
+    list(name = "Biomechanics", page = 6,
+         key = tibble(label = paste(c("Total arc", "Effective length", "Mean power"), "@", RR),
+                      value = c(sprintf("%.0f°", at_rr("Total arc")), sprintf("%.1f%%", at_rr("Effective length")),
+                                sprintf("%.0f W", at_rr("Mean power"))),
+                      f = c(bf("Total arc"), bf("Effective length"), bf("Mean power"))),
+         all = tibble(item = BIO$metric, f = BIO$f)),
+  if (area_wanted("Race Results"))
+    list(name = "Race Results", page = 7,
+         key = tibble(label = c("Best % GMS", "Season best", "Last race"),
+                      value = c(if (nrow(best) > 0 && !is.na(best$pct)) sprintf("%.1f%%", best$pct) else "–",
+                                if (nrow(fastest) > 0) fmt_time(fastest$time_s) else "–",
+                                if (nrow(last_r) > 0) sprintf("%s · %s", ordinal(last_r$place), short_regatta(last_r$regatta)) else "–"),
+                      f = c(if (nrow(best) > 0 && !is.na(best$f)) best$f else "n",
+                            "n",
+                            if (nrow(last_r) > 0) place_f(last_r$place) else "n")),
+         all = if (nrow(last_n) > 0) tibble(item = sprintf("%% GMS at %s (%s)", short_regatta(last_n$regatta), ifelse(!is.na(last_n$pct), sprintf("%.1f%%", last_n$pct), "–")), f = last_n$f) else tibble(item = character(0), f = character(0)))
+)
+AREA_ST <- unname(vapply(AREAS, function(a) area_status(a$all$f), character(1)))
+STATUS_LABEL <- c(g = "On track", a = "Monitor", r = "Action")
+
+# ---- selected areas (filter AREAS by params$areas) -----------------------------------
+# params$areas is a character vector of area names to include in the report.
+# Example to include only MSK Screening and Trunk Capacity:
+#   params$areas <- c("MSK Screening", "Trunk Capacity")
+
+if (!is.null(params$areas) && length(params$areas) > 0) {
+  # ensure incoming param values are trimmed
+  wanted <- trimws(unlist(params$areas))
+  # reindex page numbers so that pages render in the same order as AREAS but contiguous
+  for (i in seq_along(AREAS)) AREAS[[i]]$page <- i + 1  # +1 because page 1 is Summary
+  AREA_ST <- vapply(AREAS, function(a) area_status(a$all$f), "")
+}
+
+```
+
+```{r page-1-summary}
+
+cards <- vapply(seq_along(AREAS), function(i) {
+  a <- AREAS[[i]]; s <- AREA_ST[i]
+  paste0('<div class="area ', s, '"><h3><span>', a$name, '<small>p', a$page, '</small></span>', pill(s, STATUS_LABEL[[s]], "sm"), '</h3>',
+         paste0('<div class="row"><span>', esc(a$key$label), '</span><b>', esc(a$key$value), dot(a$key$f), '</b></div>', collapse = ""),
+         '</div>')
+}, "")
+pri <- character(); pri_total <- 0
+for (a in AREAS) {                                  # red flags, max 2 per area so every area is represented
+  reds <- a$all$item[a$all$f == "r"]; pri_total <- pri_total + length(reds)
+  pri <- c(pri, sprintf('%s <span class="mut">— %s</span>', esc(head(reds, 2)), a$name))
+}
+str_ <- unlist(lapply(AREAS, function(a) {
+  k <- a$key
+
+  if (is.null(k) || nrow(k) == 0 || !"f" %in% names(k) ||
+      !"label" %in% names(k) || !"value" %in% names(k)) {
+    return(character(0))
+  }
+
+  k <- k[!is.na(k$f) & k$f == "g", , drop = FALSE]
+  if (nrow(k) == 0) return(character(0))
+
+  sprintf(
+    '%s: <b>%s</b> <span class="mut">— %s</span>',
+    esc(k$label), esc(k$value), a$name
+  )
+}))
+
+grp <- function(k) {
+  if (!length(AREAS) || length(AREA_ST) != length(AREAS)) {
+    return(character(0))
+  }
+
+  idx <- which(unname(AREA_ST) == k)
+  if (!length(idx)) return(character(0))
+
+  vapply(AREAS[idx], function(a) as.character(a$name)[1], character(1))
+}
+
+auto_summary <- paste0(
+  if (length(grp("g"))) paste0("On track: ", paste(grp("g"), collapse = ", "), ". ") else "",
+  if (length(grp("a"))) paste0("Monitor: ", paste(grp("a"), collapse = ", "), ". ") else "",
+  if (length(grp("r"))) paste0("Action required: ", paste(grp("r"), collapse = ", "), ".") else "No areas requiring immediate action.")
+sum_note <- if (nzchar(comment_for("summary"))) comment_for("summary") else auto_summary
+
+cat(emit_style)
+page("Summary", 1,
+  h2("Performance Summary"),
+  '<div class="overall">', pill("g", paste(sum(AREA_ST == "g"), "on track")), pill("a", paste(sum(AREA_ST == "a"), "monitor")),
+  pill("r", paste(sum(AREA_ST == "r"), "action")), sprintf("<span>across %d areas</span>", length(AREAS)), '</div>',
+  '<div class="sumgrid">', paste(cards, collapse = ""), '</div>',
+  '<div class="two"><div class="box pri"><b class="t">Priorities</b><ul>',
+  if (length(pri)) li(pri, 8, pri_total, " red flags") else "<li>No red flags</li>", '</ul></div>',
+  '<div class="box str"><b class="t">Strengths</b><ul>',
+  if (length(str_)) li(str_, 6) else "<li>No areas at standard yet</li>", '</ul></div></div>',
+  notes(sum_note, "Practitioner summary"))
+
+```
+
+```{r page-2-msk}
+
+area_names <- vapply(AREAS, function(a) {
+  nm <- a[["name"]]
+  if (is.null(nm) || length(nm) == 0L || is.na(nm[1])) {
+    ""
+  } else {
+    as.character(nm[1])
+  }
+}, character(1))
+
+msk_idx <- which(area_names == "Musculoskeletal Screening")
+
+if ("Musculoskeletal Screening" %in% area_names) {
+  canonical_regions <- c(
+    "Thoracic Spine",
+    "Lumbopelvic",
+    "Hip",
+    "Posterior Chain / Neural",
+    "Ankle"
+  )
+  region_subs <- c(
+    "Thoracic Spine"           = "Trunk rotation and reach",
+    "Lumbopelvic"              = "Pelvic rotation into the catch",
+    "Hip"                      = "Catch compression and finish extension",
+    "Posterior Chain / Neural" = "Hamstring and neural length at the reach",
+    "Ankle"                    = "Shin angle at full compression"
+  )
+  
+  rows <- character()
+  all_regs <- c(canonical_regions, setdiff(unique(msk_a$region), canonical_regions))
+  for (reg in all_regs) {
+    d <- filter(msk_a, region == reg)
+    if (nrow(d) == 0) next
+    sub_title <- region_subs[[reg]] %||% ""
+    rows <- c(rows, sprintf('<tr class="region"><td colspan="4"><span>%s</span><em>%s</em></td></tr>',
+                            esc(reg), esc(sub_title)))
+    for (i in seq_len(nrow(d))) {
+      x <- d[i, ]
+      bin <- x$direction %in% "binary"
+      row_cls <- paste0("row-", x$f)
+      disp_name <- x$display_test %||% x$test
+      test_label <- paste0(esc(disp_name), if (nzchar(x$unit %||% "")) sprintf(' <small>(%s)</small>', esc(x$unit)) else "")
+      std_label <- esc(x$label %||% "")
+      
+      if (bin) {
+        l_str <- if (x$left > 0) "Pos" else "Neg"
+        r_str <- if (is.na(x$right)) "–" else if (x$right > 0) "Pos" else "Neg"
+        rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+                                row_cls, test_label, l_str, r_str, std_label))
+      } else if (is.na(x$right)) {
+        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td colspan="2">%s</td><td>%s</td></tr>',
+                                row_cls, test_label, l_str, std_label))
+      } else {
+        l_str <- paste0(fmt_num(x$left, nz_dp(x$left)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        r_str <- paste0(fmt_num(x$right, nz_dp(x$right)), if (nzchar(x$unit %||% "") && x$unit == "°") "°" else if (nzchar(x$unit %||% "") && x$unit == "cm") " cm" else "")
+        rows <- c(rows, sprintf('<tr class="%s"><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+                                row_cls, test_label, l_str, r_str, std_label))
+      }
+    }
+  }
+
+  trend_cards <- character()
+  if (length(red_tests_to_plot) > 0) {
+    for (t in red_tests_to_plot) {
+      dt <- msk_all %>% filter(test == t) %>% arrange(date)
+      bt <- brow(mb, t)
+      last_pt <- tail(dt, 1)
+      first_pt <- dt[1, ]
+      ch <- last_pt$worst - first_pt$worst
+      dir_hi <- (bt$direction[1] %||% "higher") == "higher"
+      is_better <- if (!is.na(ch)) (if (dir_hi) ch > 0 else ch < 0) else FALSE
+      status_word <- if (last_pt$f == "g") "Now at standard" else if (isTRUE(is_better)) "Improving" else "Below standard"
+      
+      unit_s <- if (nzchar(last_pt$unit %||% "")) paste0(" ", last_pt$unit) else ""
+      meta_str <- if (!is.na(ch)) {
+        sprintf('%s · %s%s since %s', status_word, sgn(ch, nz_dp(ch)), unit_s, fmt_dshort(first_pt$date))
+      } else {
+        sprintf('%s · Latest %s', status_word, fmt_dshort(last_pt$date))
+      }
+      
+      svg_code <- svg_msk_trend(dt, bt)
+      disp_t <- last_pt$display_test %||% last_pt$test
+      trend_cards <- c(trend_cards, sprintf(
+        '<div class="trend"><h3>%s <small>(%s)</small></h3><div class="tmeta"><i class="%s"></i>%s</div>%s</div>',
+        esc(disp_t), esc(last_pt$unit %||% ""), last_pt$f, meta_str, svg_code
+      ))
+    }
+  }
+
+  pnum <- AREAS[[msk_idx]][["page"]]
+  page("Musculoskeletal Screening", pnum,
+    h2("Screening Results"),
+    html_table(c("Test", "Left", "Right", "Standard"), rows, cls = "msk"),
+    '<div class="legend">',
+    '<span><i style="background:var(--green)"></i>Meets standard</span>',
+    '<span><i style="background:var(--amber)"></i>Within 10% of standard</span>',
+    '<span><i style="background:var(--red)"></i>More than 10% from standard</span>',
+    '</div>',
+    h2("Progress on Previous Red Flags"),
+    if (length(trend_cards) > 0) {
+      paste0('<div class="trends">', paste(trend_cards, collapse = ""), '</div>',
+             '<div class="tnote">Shown for tests flagged red at any screen in the last 12 months (up to 3). Shaded bands: green = meets standard, amber = within 10%, red = more than 10% below.</div>')
+    } else {
+      '<div class="tnote" style="padding:10px 14px;background:#EAF6EF;border-radius:6px;color:#1E9E5A;font-weight:600;margin-bottom:10px">No musculoskeletal tests were flagged red at any screen in the last 12 months. All movements are currently on track or in the monitor zone.</div>'
+    },
+    notes(comment_for("msk"))
+  )
+}
+```
+
+```{r page-3-trunk}
+
+trk_idx <- which(area_names == "Trunk Capacity")
+
+if ("Trunk Capacity" %in% area_names) {
+  trunk_card_mockup <- function(t) {
+    d <- filter(tr_a, test == t) %>% arrange(date)
+    b <- filter(tb, norm_test == t)
+    if (nrow(d) == 0) return("")
+    
+    d_num <- filter(d, !is.na(value))
+    if (nrow(d_num) > 0) {
+      last <- tail(d_num, 1)
+      first <- d_num[1, ]
+      ch <- last$value - first$value
+      to_green <- if (last$f != "g" && nrow(b) > 0 && !is.na(b$green[1])) {
+        sprintf(" · <b>%s s</b> to green", max(0, b$green[1] - last$value))
+      } else ""
+      
+      paste0('<div class="tcard z-', last$f, '"><h3>', esc(t), pill(last$f), '</h3>',
+             sprintf('<div class="meta">Latest <b>%s s</b> · %s s since first test%s</div>',
+                     last$value, sgn(ch), to_green),
+             svg_trunk(d_num, b), '</div>')
+    } else {
+      paste0('<div class="tcard z-n"><h3>', esc(t), pill("n"), '</h3>',
+             '<div class="meta">No recorded test scores</div>',
+             svg_trunk(d, b), '</div>')
+    }
+  }
+
+  tw <- tr_a %>% select(date, test, value) %>%
+    pivot_wider(names_from = test, values_from = value) %>%
+    arrange(date)
+  
+  trunk_cols <- levels(tr_a$test)
+  trows <- vapply(seq_len(nrow(tw)), function(i) {
+    vals <- vapply(trunk_cols, function(col_nm) {
+      if (col_nm %in% names(tw)) fmt_num(tw[[col_nm]][i]) else "–"
+    }, character(1))
+    do.call(tr, as.list(c(fmt_dshort(tw$date[i]), vals)))
+  }, character(1))
+
+  pnum <- AREAS[[trk_idx]][["page"]]
+  page("Trunk Capacity", pnum,
+    h2("Trunk Capacity — Time Series"),
+    '<div class="tgrid">', paste(vapply(levels(tr_a$test), trunk_card_mockup, character(1)), collapse = ""), '</div>',
+    '<div class="legend">',
+    '<span><i style="background:var(--green)"></i>Green ≥ 150 s</span>',
+    '<span><i style="background:var(--amber)"></i>Amber 90–149 s</span>',
+    '<span><i style="background:var(--red)"></i>Red &lt; 90 s</span>',
+    '<span>Card colour = latest result · dashed lines = zone thresholds</span>',
+    '</div>',
+    h2("Session Data (seconds)"),
+    html_table(c("Session", esc(levels(tr_a$test))), trows, cls = "st"),
+    notes(comment_for("trunk")))
+}
+```
+
+```{r page-4-sc}
+
+sc_idx <- which(area_names == "Strength & Conditioning")
+
+if ("Strength & Conditioning" %in% area_names) {
+  sq_t <- tgt_of(sb, "Relative squat")
+  cmj_t <- tgt_of(sb, "CMJ height")
+  cmj_row <- sc_tbl %>% filter(norm_test == "CMJ height")
+  cmj_cur <- if (nrow(cmj_row) > 0) cmj_row$current[1] else cur_of(sc_tbl, "CMJ height")
+  cmj_chg <- if (nrow(cmj_row) > 0) cmj_row$change[1] else NA_real_
+  cmj_flg <- if (nrow(cmj_row) > 0) cmj_row$f[1] else flag_b(cmj_cur, sb, "CMJ height")
+  
+  pp_val <- cur_of(sc_tbl, "CMJ Peak Power")
+  pp_sub <- if (!is.na(pp_val) && !is.na(BW) && BW > 0) sprintf("%.1f W/kg", pp_val / BW) else "Countermovement jump"
+  
+  kp <- paste0(
+    kpi("Body mass", BW, "kg", "Latest weigh-in"),
+    kpi("Relative squat", if (!is.na(rel_sq)) sprintf("%.2f", rel_sq) else "–", "× BW",
+        if (!is.na(sq_t)) sprintf("Target %.1f × BW", sq_t) else "Squad benchmark",
+        flag_b(rel_sq, sb, "Relative squat")),
+    kpi("CMJ height", if (!is.na(cmj_cur)) fmt_num(cmj_cur, 1) else "–", "cm",
+        if (!is.na(cmj_chg)) paste(sgn(cmj_chg, 1), "cm vs previous") else if (!is.na(cmj_t)) sprintf("Target %.0f cm", cmj_t) else "Latest jump test",
+        cmj_flg),
+    kpi("CMJ peak power", if (!is.na(pp_val)) fmt_num(pp_val) else "–", "W", pp_sub, "n"))
+  
+  bar <- sc_tbl %>% filter(!is.na(pct)) %>%
+    mutate(
+      disp_name = sub(" 1RM| peak force", "", norm_test),
+      lbl = factor(disp_name, levels = rev(unique(disp_name)))
+    )
+  p_bar <- if (nrow(bar) > 0) {
+    x_max <- max(125, max(bar$pct, na.rm = TRUE) + 10)
+    x_min <- min(60, min(bar$pct, na.rm = TRUE) - 5)
+    ggplot(bar, aes(pct, lbl)) +
+      geom_col(aes(fill = f), width = .55) +
+      geom_vline(xintercept = 100, colour = CYAN, linewidth = .7) +
+      scale_fill_manual(values = COL, guide = "none") +
+      scale_x_continuous(breaks = seq(60, 140, 20), labels = function(x) paste0(x, "%")) +
+      coord_cartesian(xlim = c(x_min, x_max)) +
+      theme_rc() + theme(panel.grid.major.y = element_blank(), panel.grid.major.x = element_line(colour = GRID, linewidth = .35))
+  } else {
+    ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No benchmark comparison recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+  
+  sandc_raw <- mine(sandc)
+  cmj_hist <- if (nrow(sandc_raw) > 0 && "test" %in% names(sandc_raw) && "date" %in% names(sandc_raw)) {
+    sandc_raw %>%
+      filter(test %in% c("CMJ Max Jump Height (Imp-Mom)", "CMJ height", "Max Jump Height (Imp-Mom)")) %>%
+      mutate(date = to_date(date), value = suppressWarnings(as.numeric(value))) %>%
+      filter(!is.na(value)) %>%
+      group_by(date) %>%
+      summarise(value = round(mean(value, na.rm = TRUE), 1), .groups = "drop") %>%
+      arrange(date) %>%
+      mutate(f = flag_b(value, sb, "CMJ height"))
+  } else {
+    tibble(date = as.Date(character(0)), value = numeric(0), f = character(0))
+  }
+  
+  cmj_b <- tgt_of(sb, "CMJ height")
+  p_cmj <- if (nrow(cmj_hist) > 0) {
+    p <- ggplot(cmj_hist, aes(date, value))
+    if (!is.na(cmj_b)) {
+      p <- p + geom_hline(yintercept = cmj_b, colour = CYAN, linetype = "22", linewidth = .6)
+    }
+    p + geom_line(colour = BLUE, linewidth = .8) +
+      geom_point(aes(fill = f), shape = 21, colour = "white", size = 2.1, stroke = .6) +
+      scale_fill_manual(values = COL, guide = "none") +
+      scale_y_continuous(labels = function(x) paste(fmt_num(x, 1), "cm")) +
+      scale_x_date(breaks = cmj_hist$date, labels = fmt_dshort) +
+      theme_rc() + theme(axis.text.x = element_text(angle = 25, hjust = 1, vjust = 1))
+  } else {
+    ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No CMJ jump height recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+  
+  srows <- vapply(seq_len(nrow(sc_tbl)), function(i) {
+    x <- sc_tbl[i, ]
+    dp <- if (x$unit == "cm") 1 else if (x$unit == "kg") 1 else 0
+    dpk <- function(v) if (x$unit == "kg" && !is.na(v) && v %% 1 == 0) fmt_num(v) else fmt_num(v, dp)
+    tgt_txt <- if (!is.na(x$target)) fmt_num(x$target, nz_dp(x$target)) else "–"
+    pct_txt <- if (!is.na(x$pct)) sprintf("%.0f%%", x$pct) else "–"
+    paste0("<tr><td>", esc(x$test), " (", esc(x$unit), ")</td><td>", dpk(x$previous), "</td><td>", dpk(x$current), "</td>",
+           '<td class="', if (is.na(x$change)) "" else if (x$change >= 0) "up" else "down", '">', sgn(x$change, nz_dp(x$change)), "</td><td>",
+           tgt_txt, "</td><td>", pct_txt, "</td><td>", pill(x$f), "</td></tr>")
+  }, "")
+  good <- sc_tbl$test[sc_tbl$f == "g"]; prio <- sc_tbl$test[!is.na(sc_tbl$pct) & sc_tbl$pct < 95]
+  sc_note <- if (nzchar(comment_for("strength_conditioning"))) comment_for("strength_conditioning") else
+    sprintf("Meeting benchmark: %s. Priorities for next block: %s.", if (length(good)) paste(good, collapse = ", ") else "none",
+            if (length(prio)) paste(prio, collapse = ", ") else "none")
+  
+    pnum <- AREAS[[sc_idx]][["page"]]
+  page("Strength &amp; Conditioning", pnum,
+    h2("Strength &amp; Power Snapshot"), '<div class="kpis">', kp, '</div>',
+    '<div class="charts">',
+    '<div class="chart"><h3>Strength profile</h3><div class="meta">Current result as % of squad benchmark (cyan line = 100%)</div>', plot_img(p_bar, 3.1, 1.6), '</div>',
+    '<div class="chart"><h3>CMJ jump height</h3><div class="meta">Trend across testing sessions vs benchmark (dashed)</div>', plot_img(p_cmj, 3.1, 1.6), '</div>',
+    '</div>',
+    h2("Testing Results"),
+    html_table(c("Test", "Previous", "Current", "Change", "Benchmark", "% Bench", "Flag"), srows),
+    notes(sc_note))
+}
+```
+
+```{r page-5-physiology}
+
+phys_idx <- which(area_names == "Physiology")
+
+if ("Physiology" %in% area_names) {
+  t2k <- phc("2000 m erg"); t5k <- phc("5000 m erg"); d30 <- phc("30R20 distance")
+  lt2_sub <- if (!is.na(BW) && BW > 0 && !is.na(phc("LT2 power"))) sprintf("%.2f W/kg", phc("LT2 power") / BW) else "–"
+  kp <- paste0(
+    kpi("2000 m erg", fmt_time(t2k), "", sprintf("%s s vs previous", sgn(t2k - phc("2000 m erg", "previous"), 1)), phf("2000 m erg")),
+    kpi("5000 m erg", fmt_time(t5k), "", sprintf("%s s vs previous", sgn(t5k - phc("5000 m erg", "previous"), 1)), phf("5000 m erg")),
+    kpi("30R20", fmt_num(d30), "m", if (is.na(d30) || d30 <= 0) "–" else sprintf("%s /500m avg", fmt_time(1800 / (d30 / 500))), phf("30R20 distance")),
+    kpi("VO₂max", fmt_num(phc("VO2max (relative)"), 1), "mL/kg/min", sprintf("%s L/min", fmt_num(phc("VO2max"), 2)), phf("VO2max (relative)")),
+    kpi("LT2 power", fmt_num(phc("LT2 power")), "W", lt2_sub, phf("LT2 power")))
+  
+  lac_raw <- if (!is.null(lactate)) mine(lactate) else tibble()
+  lac <- if (nrow(lac_raw) > 0 && "date" %in% names(lac_raw)) {
+    lac_raw %>% filter(date %in% tail(sort(unique(date)), 2)) %>%
+      mutate(series = factor(ifelse(date == max(date), "Latest", "Previous"), levels = c("Latest", "Previous")))
+  } else tibble(power_w = numeric(0), lactate_mmol = numeric(0), series = factor(character(0)))
+
+  p_lac <- if (nrow(lac) > 0) {
+    ggplot(lac, aes(power_w, lactate_mmol, colour = series, linetype = series)) +
+      geom_hline(yintercept = 4, colour = CYAN, linetype = "22", linewidth = .5) +
+      geom_line(linewidth = .8) + geom_point(size = 1.4) +
+      scale_colour_manual(values = c(Latest = BLUE, Previous = "#9AA4B2")) +
+      scale_linetype_manual(values = c(Latest = "solid", Previous = "22")) +
+      scale_x_continuous(labels = function(x) paste(x, "W")) +
+      scale_y_continuous(limits = c(0, NA), labels = function(x) paste(x, "mmol")) +
+      theme_rc()
+  } else {
+    ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No lactate step test data recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+
+  twok <- if (nrow(ph_raw) > 0 && "test" %in% names(ph_raw) && "date" %in% names(ph_raw)) {
+    ph_raw %>% filter(test == "2000 m erg") %>% arrange(date) %>%
+      mutate(f = flag_b(value, pb, "2000 m erg"))
+  } else tibble(date = as.Date(character(0)), value = numeric(0), f = character(0))
+
+  p_2k <- if (nrow(twok) > 0) {
+    ggplot(twok, aes(date, value)) +
+      geom_hline(yintercept = tgt_of(pb, "2000 m erg"), colour = CYAN, linetype = "22", linewidth = .6) +
+      geom_line(colour = BLUE, linewidth = .8) +
+      geom_point(aes(fill = f), shape = 21, colour = "white", size = 2.2, stroke = .6) +
+      scale_fill_manual(values = COL, guide = "none") +
+      scale_y_reverse(labels = fmt_mmss) +
+      scale_x_date(breaks = twok$date, labels = fmt_dshort) +
+      theme_rc()
+  } else {
+    ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No 2000 m ergometer history recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+  
+  prows <- if (nrow(ph_tbl) > 0) {
+    vapply(seq_len(nrow(ph_tbl)), function(i) { x <- ph_tbl[i, ]
+      u_str <- if (!is.na(x$unit) && nzchar(x$unit) && x$unit != "s") paste0(" (", esc(x$unit), ")") else ""
+      tr(paste0(esc(x$label), u_str),
+         ph_fmt(x$previous, x$unit), paste0("<b>", ph_fmt(x$current, x$unit), "</b>"),
+         if (is.na(x$target)) "–" else ph_fmt(x$target, x$unit),
+         if (is.na(x$pct)) "–" else sprintf("%.1f%%", x$pct),
+         if (x$f == "n") "–" else pill(x$f)) }, "")
+  } else {
+    "<tr><td colspan='6' style='text-align:center; color:#9AA4B2;'>No physiology testing results recorded</td></tr>"
+  }
+  
+  
+  c_phys <- comment_for("physiology")
+  if (!nzchar(c_phys)) {
+    if (nrow(ph_tbl) > 0) {
+      c_phys <- sprintf("Physiology testing history across recorded sessions. Latest 2000m erg: %s (Benchmark: %s).",
+                        fmt_time(phc("2000 m erg")), if (is.na(phc("2000 m erg", "target"))) "–" else fmt_time(phc("2000 m erg", "target")))
+    } else {
+      c_phys <- "No physiology testing results recorded for this period."
+    }
+  }
+
+  pnum <- AREAS[[phys_idx]][["page"]]
+  page("Physiology", pnum,
+    h2("Physiology Snapshot"), '<div class="kpis k5">', kp, '</div>',
+    '<div class="charts">',
+    '<div class="chart"><h3>Lactate step test</h3><div class="meta">Blood lactate vs ergometer power — latest vs previous test</div>', plot_img(p_lac, 3.1, 1.6), '</div>',
+    '<div class="chart"><h3>2000 m ergometer</h3><div class="meta">Time trial history vs benchmark (dashed) — higher = faster</div>', plot_img(p_2k, 3.1, 1.6), '</div>',
+    '</div>',
+    h2("Testing Results"),
+    html_table(c("Measure", "Previous", "Current", "Benchmark", "% Bench", "Flag"), prows),
+    notes(c_phys))
+}
+```
+
+```{r page-6-biomechanics}
+
+bio_idx <- which(area_names == "Biomechanics")
+
+if ("Biomechanics" %in% area_names) {
+  rates <- bio_w$rate_spm
+  kp <- paste0(
+    kpi("Total arc", if (!is.na(at_rr("Total arc"))) sprintf("%.0f", at_rr("Total arc")) else "–", "°",
+        sprintf("Target %s°", brow(bb, "Total arc")$label %||% "–"), bf("Total arc")),
+    kpi("Effective length", if (!is.na(at_rr("Effective length"))) sprintf("%.1f", at_rr("Effective length")) else "–", "%",
+        if (!is.na(at_rr("Catch slip"))) sprintf("Slip %.1f° · Wash %.1f°", at_rr("Catch slip"), at_rr("Finish wash")) else "–", bf("Effective length")),
+    kpi("Peak force", fmt_num(at_rr("Peak handle force")), "N", if (!is.na(at_rr("Peak force position"))) sprintf("At %.0f%% of drive", at_rr("Peak force position")) else "–", bf("Peak handle force")),
+    kpi("Mean power", fmt_num(at_rr("Mean power")), "W", sprintf("Target %s W", brow(bb, "Mean power")$label %||% "–"), bf("Mean power")))
+  
+  fc_raw <- if (!is.null(force_curve)) mine(force_curve) else tibble()
+  if (nrow(fc_raw) > 0 && "date" %in% names(fc_raw) && "series" %in% names(fc_raw)) {
+    fc <- fc_raw %>% filter(date == max(date)) %>% mutate(series = factor(series, levels = c("Athlete", "Target")))
+    p_force <- ggplot(fc, aes(angle_deg, force_n, colour = series, linetype = series)) +
+      geom_area(data = filter(fc, series == "Athlete"), fill = BLUE, alpha = .1, colour = NA, show.legend = FALSE) +
+      geom_line(linewidth = .8) +
+      scale_colour_manual(values = c(Athlete = BLUE, Target = CYAN)) +
+      scale_linetype_manual(values = c(Athlete = "solid", Target = "22")) +
+      scale_x_continuous(labels = function(x) paste0(x, "°")) +
+      scale_y_continuous(limits = c(0, NA), labels = function(x) paste(x, "N"), expand = expansion(mult = c(0, .05))) +
+      theme_rc()
+  } else {
+    p_force <- ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No force curve data recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+
+  if (length(rates) > 0 && "Mean power" %in% names(bio_w)) {
+    mp_t <- tgt_of(bb, "Mean power")
+    pw <- bind_rows(
+      tibble(rate = rates, power = bio_w$`Mean power`, series = "Athlete"),
+      tibble(rate = rates, power = mp_t * unname(POWER_RATE_FRACTION[as.character(rates)]), series = "Target")) %>%
+      mutate(series = factor(series, levels = c("Athlete", "Target")))
+    p_power <- ggplot(pw, aes(rate, power, colour = series, linetype = series)) +
+      geom_line(linewidth = .8) + geom_point(size = 1.6) +
+      scale_colour_manual(values = c(Athlete = BLUE, Target = CYAN)) +
+      scale_linetype_manual(values = c(Athlete = "solid", Target = "22")) +
+      scale_x_continuous(breaks = rates, labels = function(x) paste(x, "spm")) +
+      scale_y_continuous(limits = c(0, NA), labels = function(x) paste(x, "W")) +
+      theme_rc()
+  } else {
+    p_power <- ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No power profile recorded", colour = "#9AA4B2", size = 2.8) + theme_void()
+  }
+  
+  brows <- if (nrow(BIO) > 0 && length(rates) > 0) {
+    vapply(seq_len(nrow(BIO)), function(i) { x <- BIO[i, ]
+      do.call(tr, as.list(c(paste0(x$metric, " (", x$unit, ")"),
+                            vapply(rates, function(r) fmt_num(bio_w[[x$metric]][bio_w$rate_spm == r], x$dp), ""),
+                            esc(x$label %||% ""), pill(x$f)))) }, "")
+  } else {
+    "<tr><td colspan='5' style='text-align:center; color:#9AA4B2;'>No biomechanics metrics recorded</td></tr>"
+  }
+  issues <- tolower(BIO$metric[BIO$f != "g"])
+  bio_note <- if (nzchar(comment_for("biomechanics"))) comment_for("biomechanics") else
+    sprintf("At race rate: %s", if (length(issues)) paste0("work-ons — ", paste(issues, collapse = ", "), ".") else "all metrics within target range.")
+  
+  pnum <- AREAS[[bio_idx]][["page"]]
+  page("Biomechanics (On-Water)", pnum,
+    h2(sprintf("Biomechanics Snapshot @ %s spm", RR)), '<div class="kpis">', kp, '</div>',
+    '<div class="charts">',
+    sprintf('<div class="chart"><h3>Force curve @ %s spm</h3><div class="meta">Handle force vs oar angle — athlete vs target profile</div>', RR), plot_img(p_force, 3.1, 1.6), '</div>',
+    '<div class="chart"><h3>Power vs stroke rate</h3><div class="meta">Mean rowing power per stroke — athlete vs target</div>', plot_img(p_power, 3.1, 1.6), '</div>',
+    '</div>',
+    h2("Instrumented Boat Metrics"),
+    html_table(c("Metric", if (length(rates) > 0) paste(rates, "spm") else "Rate", sprintf("Target (%s)", RR), sprintf("Flag (%s)", RR)), brows),
+    notes(bio_note))
+}
+```
+
+```{r page-7-race}
+
+race_idx <- which(area_names == "Race Results")
+
+if ("Race Results" %in% area_names) {
+  if (nrow(rc) > 0) {
+    PLACE_COL <- c(`1` = "#E9B82E", `2` = "#A3ADBB", `3` = "#B8763A")
+    wrap14 <- function(x) vapply(strwrap(x, 14, simplify = FALSE), paste, "", collapse = "\n")
+    rc_lbl <- paste0(wrap14(short_regatta(rc$regatta)), "\n", fmt_dshort(rc$date))
+    rcp <- rc %>% mutate(lbl = factor(rc_lbl, levels = unique(rc_lbl)),
+                         fillc = ifelse(as.character(place) %in% names(PLACE_COL), PLACE_COL[as.character(place)], BLUE))
+    valid_pcts <- na.omit(rc$pct)
+    ylo <- if (length(valid_pcts) > 0) max(70, min(90, floor(min(valid_pcts)) - 1)) else 90
+    p_race <- ggplot(rcp, aes(lbl, pct)) +
+      geom_col(aes(fill = fillc), width = .55) +
+      geom_hline(yintercept = 100, colour = CYAN, linewidth = .7) +
+      geom_text(aes(label = ifelse(!is.na(pct), sprintf("%.1f%%", pct), "–")), vjust = -.5, size = 2.3, colour = INK) +
+      scale_fill_identity() +
+      scale_y_continuous(breaks = seq(ylo, 101, 2), labels = function(x) paste0(x, "%")) +
+      coord_cartesian(ylim = c(ylo, 101.5)) +
+      theme_rc() + theme(axis.text.x = element_text(size = 6.2, lineheight = .95))
+    wins <- sum(rc$place == 1, na.rm = TRUE); pods <- sum(rc$place <= 3, na.rm = TRUE)
+    kp <- paste0(
+      kpi("Season best", if (nrow(fastest)) fmt_time(fastest$time_s) else "–", "", if (nrow(fastest)) esc(fastest$regatta) else "", "g"),
+      kpi("Best % GMS", if (nrow(best) && !is.na(best$pct)) sprintf("%.1f", best$pct) else "–", "%", if (nrow(best) && !is.na(best$gms_s)) sprintf("GMS %s (%s)", fmt_time(best$gms_s), esc(best$event)) else "", if (nrow(best) && !is.na(best$f)) best$f else "n"),
+      kpi("Podiums", pods, paste("/", nrow(rc)), sprintf("%d win(s)", wins)),
+      kpi("Last race", if (nrow(last_r)) ordinal(last_r$place) else "–", "", if (nrow(last_r)) esc(last_r$regatta) else "", if (nrow(last_r)) place_f(last_r$place) else "n"))
+    rrows <- vapply(seq_len(nrow(rc)), function(i) { x <- rc[i, ]
+      pct_str <- if (!is.na(x$pct)) sprintf("<b>%.1f%%</b>", x$pct) else "–"
+      tr(fmt_dshort(x$date), esc(x$regatta), esc(x$event), esc(x$final),
+         sprintf('<span class="place %s">%d</span>', if (x$place <= 3) paste0("p", x$place) else "", x$place),
+         fmt_time(x$time_s), if (x$place == 1 || x$margin_s == 0) "—" else sprintf("+%.2f s", x$margin_s),
+         pct_str) }, "")
+    race_note <- if (nzchar(comment_for("race"))) comment_for("race") else {
+      pct_s1 <- if (length(valid_pcts) > 0 && !is.na(rc$pct[1])) sprintf("%.1f%%", rc$pct[1]) else "–"
+      pct_sn <- if (length(valid_pcts) > 0 && !is.na(last_r$pct)) sprintf("%.1f%%", last_r$pct) else "–"
+      sprintf("%d podium(s) from %d races. %% GMS moved from %s to %s across the season.", pods, nrow(rc), pct_s1, pct_sn)
+    }
+  } else {
+    p_race <- ggplot() + annotate("text", x = 0.5, y = 0.5, label = "No competition race results recorded", colour = "#9AA4B2", size = 3) + theme_void()
+    kp <- paste0(
+      kpi("Season best", "–", "", "", "n"),
+      kpi("Best % GMS", "–", "%", "", "n"),
+      kpi("Podiums", "0", "/ 0", "0 wins"),
+      kpi("Last race", "–", "", "", "n"))
+    rrows <- "<tr><td colspan='8' style='text-align:center; color:#9AA4B2;'>No season race results recorded</td></tr>"
+    race_note <- if (nzchar(comment_for("race"))) comment_for("race") else "No race results recorded for this period."
+  }
+
+  pnum <- AREAS[[race_idx]][["page"]]
+page("Race Results", pnum,
+  h2("Season Summary"), '<div class="kpis">', kp, '</div>',
+  '<div class="chart wide"><h3>Performance vs gold medal standard</h3><div class="meta">% GMS = gold medal standard time ÷ race time · bar colour = placing</div>',
+  plot_img(p_race, 6.5, 2.15), '</div>',
+  h2("Season Results"),
+  html_table(c("Date", "Regatta", "Event", "Final", "Place", "Time", "Margin", "% GMS"), rrows, cls = "rc race"),
+  notes(race_note))
+}
+```

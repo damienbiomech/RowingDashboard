@@ -365,6 +365,7 @@ df_FDecks <- bind_rows(df_FDecks, FDecks_gender_means)
 
 # Step 6: Biomechanics Data
 
+## Helpers ##
 Bins <- c(19.5,20.9,24,28,32,36,40,50)
 Bin_labels <- c("20","20-24","24-28","28-32","32-36","36-40",">40")
 
@@ -403,8 +404,13 @@ MetaData <- MetaData %>%
   mutate(Crew = paste(Name, collapse = ", ")) %>%
   ungroup()
 MetaData <- MetaData %>% 
+  rename(name = Name) %>%
   mutate(Rate.Bin = cut(Rating, breaks = Bins, labels = Bin_labels),
-         Date = make_date(year = Year, month = Month, day = Day))
+         date = make_date(year = Year, month = Month, day = Day))
+
+if (nrow(Bio_MetaData) == 0 && exists("MetaData") && nrow(MetaData) > 0) {
+  Bio_MetaData <- MetaData %>% rename(Name = name)
+}
 
 ################################################################################
 

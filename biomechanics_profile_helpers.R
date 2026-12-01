@@ -14,13 +14,7 @@ suppressPackageStartupMessages({
 
 # Path to SQLite database containing telemetry and discrete metrics
 get_biomech_db_path <- function() {
-  candidate_paths <- c(
-    "C:/Rowing_Data/DB/Rowing_Biomechanics_Metrics.db",
-    "../Shinny/Rowing_Biomechanics_Coach_Viewer/data/Rowing_Biomechanics_Metrics.db",
-    "../Shinny/Biomechanics.DB/data/Rowing_Biomechanics_Metrics.db",
-    "../../Rowing_Biomechanics/DB/Rowing_Biomechanics_Metrics.db",
-    "./data/Rowing_Biomechanics_Metrics.db"
-  )
+  candidate_paths <- c("Rowing_Biomechanics_Metrics.db")
   valid <- candidate_paths[file.exists(candidate_paths)]
   if (length(valid) > 0) normalizePath(valid[1], winslash = "/") else candidate_paths[1]
 }
@@ -534,7 +528,7 @@ render_summary_kpi_cards <- function(metrics_list) {
   diff_deg <- function(val, bench) {
     if (is.na(val) || is.na(bench)) return("")
     d <- round(val - bench, 1)
-    if (d >= 0) paste0("+", d, "° vs SNR") else paste0(d, "° vs SNR")
+    if (d >= 0) paste0("+", d, "Â° vs SNR") else paste0(d, "Â° vs SNR")
   }
   
   pow_badge_color <- if (is.na(a$SwivelPower) || is.na(b$SwivelPower)) "info" else if (a$SwivelPower >= b$SwivelPower) "success" else "warning"
@@ -593,12 +587,12 @@ render_summary_kpi_cards <- function(metrics_list) {
     sprintf("Senior Std: %.0f W", b$SwivelPower)
   }
   len_sub <- if (!is.na(a$ArcEfficiency)) {
-    sprintf("Arc Eff: %.0f%% (Tot: %.1f°)", a$ArcEfficiency, tot_arc)
+    sprintf("Arc Eff: %.0f%% (Tot: %.1fÂ°)", a$ArcEfficiency, tot_arc)
   } else {
-    sprintf("Total Arc: %.1f°", tot_arc)
+    sprintf("Total Arc: %.1fÂ°", tot_arc)
   }
   hydro_sub <- if (!is.na(a$CatchCheckAccel)) {
-    sprintf("%.2f m/s | Check: %.1f m/s²", a$MeanSpeed, a$CatchCheckAccel)
+    sprintf("%.2f m/s | Check: %.1f m/sÂ²", a$MeanSpeed, a$CatchCheckAccel)
   } else {
     sprintf("Mean Speed: %.2f m/s", a$MeanSpeed)
   }
@@ -607,11 +601,11 @@ render_summary_kpi_cards <- function(metrics_list) {
     style = "display: flex; flex-direction: row; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;",
     card_item(if (is_scull) "Rower Power" else "Swivel Power", a$SwivelPower, "W", pow_sub, diff_pct(a$SwivelPower, b$SwivelPower), pow_badge_color, "#1565C0"),
     card_item("Effective Length", a$EffectiveLength, "deg", len_sub, diff_deg(a$EffectiveLength, b$EffectiveLength), len_badge_color, "#2E7D32"),
-    card_item("Catch Slip", a$CatchSlip, "deg", sprintf("Senior Std: %.1f°", b$CatchSlip), diff_deg(a$CatchSlip, b$CatchSlip), slip_badge_color, "#00897B"),
-    card_item("Force Timing", sprintf("%.1f", -abs(a$AngleMaxF)), "deg", "Peak Force Position", sprintf("SNR: -%.1f°", abs(b$AngleMaxF)), "info", "#8E24AA"),
+    card_item("Catch Slip", a$CatchSlip, "deg", sprintf("Senior Std: %.1fÂ°", b$CatchSlip), diff_deg(a$CatchSlip, b$CatchSlip), slip_badge_color, "#00897B"),
+    card_item("Force Timing", sprintf("%.1f", -abs(a$AngleMaxF)), "deg", "Peak Force Position", sprintf("SNR: -%.1fÂ°", abs(b$AngleMaxF)), "info", "#8E24AA"),
     card_item("Boat Run (RSR)", a$RecoverySpeedRatio, "", sprintf("Glide: %.1f%% DPS", a$PctDPS_Recovery), diff_pct(a$RecoverySpeedRatio, b$RecoverySpeedRatio), rsr_badge_color, "#43A047"),
     card_item("Velocity Retention", a$VelocityRetention, "%", sprintf("SNR Std: %.1f%%", b$VelocityRetention), diff_pct(a$VelocityRetention, b$VelocityRetention), ret_badge_color, "#FB8C00"),
-    card_item("Hydro Efficiency", a$HydroEff, "v³/W", hydro_sub, if (!is.na(a$MeanSpeed)) sprintf("%.2f m/s", a$MeanSpeed) else "", "info", "#0D3B66")
+    card_item("Hydro Efficiency", a$HydroEff, "vÂ³/W", hydro_sub, if (!is.na(a$MeanSpeed)) sprintf("%.2f m/s", a$MeanSpeed) else "", "info", "#0D3B66")
   )
 }
 
@@ -638,7 +632,7 @@ render_archetype_banner <- function(metrics_list) {
     bg <- "#F1F8E9"; bdr <- "#2E7D32"; fg <- "#1B5E20"
   } else if (drive_idx < 98 && run_idx >= 98) {
     arch_title <- "Run-Efficient / Technical Profile (High Speed per Watt)"
-    arch_msg   <- "Strong hull run and catch speed preservation relative to wattage. High performance ceiling: preserving boat feel while building +15–25 W of drive power unlocks major speed."
+    arch_msg   <- "Strong hull run and catch speed preservation relative to wattage. High performance ceiling: preserving boat feel while building +15â25 W of drive power unlocks major speed."
     bg <- "#E0F2F1"; bdr <- "#00796B"; fg <- "#004D40"
   } else if (drive_idx >= 98 && run_idx < 98) {
     arch_title <- "Drive-Dominant / Catch-Check Limited (Free Speed Available)"
@@ -846,7 +840,7 @@ render_summary_panels <- function(metrics_list) {
                 abs(ath_metrics$AngleMaxF), ath_metrics$RecoverySpeedRatio, ath_metrics$VelocityRetention),
     SeniorBench = c(bench_metrics$SwivelPower, bench_metrics$EffectiveLength, bench_metrics$CatchSlip, 
                     abs(bench_metrics$AngleMaxF), bench_metrics$RecoverySpeedRatio, bench_metrics$VelocityRetention),
-    Unit = c("W", "°", "°", "°", "", "%")
+    Unit = c("W", "Â°", "Â°", "Â°", "", "%")
   )
   
   df_bars$PctBenchmark <- c(
@@ -907,17 +901,17 @@ render_summary_panels <- function(metrics_list) {
   } else NA_real_
   
   eff_arc_lbl <- if (!is.na(arc_eff_pct)) {
-    sprintf("Effective Arc: %.1f° (%.0f%%)", ath_metrics$EffectiveLength, arc_eff_pct)
+    sprintf("Effective Arc: %.1fÂ° (%.0f%%)", ath_metrics$EffectiveLength, arc_eff_pct)
   } else {
-    sprintf("Effective Arc: %.1f°", ath_metrics$EffectiveLength)
+    sprintf("Effective Arc: %.1fÂ°", ath_metrics$EffectiveLength)
   }
   
   df_labels <- data.frame(
     x = c((c_entry + c_grip) / 2, (c_grip + f_start_slip) / 2, (f_start_slip + f_exit) / 2),
     y = c(1.70, 0.90, 1.70),
-    label = c(sprintf("Catch\n%.1f°", ath_metrics$CatchSlip),
+    label = c(sprintf("Catch\n%.1fÂ°", ath_metrics$CatchSlip),
               eff_arc_lbl,
-              sprintf("Finish\n%.1f°", ath_metrics$FinishSlip)),
+              sprintf("Finish\n%.1fÂ°", ath_metrics$FinishSlip)),
     color = c("#C62828", "white", "#E65100"),
     size = c(2.6, 2.8, 2.6)
   )
@@ -936,8 +930,8 @@ render_summary_panels <- function(metrics_list) {
                                  "Finish Slip" = "#F57C00")) +
     scale_x_continuous(breaks = x_breaks) +
     coord_cartesian(xlim = c(x_min_round + 2, x_max_round + 2), ylim = c(0.05, 2.05)) +
-    labs(title = sprintf("Blade Arc (Total: %.1f°)", tot_arc),
-         x = "Gate Angle (°)") +
+    labs(title = sprintf("Blade Arc (Total: %.1fÂ°)", tot_arc),
+         x = "Gate Angle (Â°)") +
     theme_minimal() +
     theme(
       legend.position = "top",
@@ -1092,7 +1086,7 @@ build_efficiency_map_plotly <- function(peers, sel_session_ids = character(0), a
       PaceDisp = ifelse(!is.na(Pace) & nzchar(as.character(Pace)), as.character(Pace),
                         sprintf("%d:%04.1f", floor(PaceSec / 60), PaceSec %% 60)),
       HoverText = sprintf(
-        "<b>%s</b><br>%s (%s)<br>Rate: %.1f spm | Pace: %s<br>Rower Power: %.0f W<br>Boat Speed: %.2f m/s<br>Vel. Retention: %.1f%%<br>Hydro Eff: %.3f v³/W",
+        "<b>%s</b><br>%s (%s)<br>Rate: %.1f spm | Pace: %s<br>Rower Power: %.0f W<br>Boat Speed: %.2f m/s<br>Vel. Retention: %.1f%%<br>Hydro Eff: %.3f vÂ³/W",
         CrewDisp, PieceDisp, as.character(Date),
         ifelse(is.na(RatingNum), 0, RatingNum), PaceDisp,
         RowerPower, Speed, VelRet, HydroEff
@@ -1170,7 +1164,7 @@ build_efficiency_map_plotly <- function(peers, sel_session_ids = character(0), a
   )
   
   p %>% layout(
-    title = list(text = paste0("<b>", paste(scope_parts, collapse = " • "), "</b>"),
+    title = list(text = paste0("<b>", paste(scope_parts, collapse = " â¢ "), "</b>"),
                  font = list(size = 12, color = "#37474F"), x = 0.01, xanchor = "left"),
     xaxis = list(title = "Rower Power (W)", zeroline = FALSE, gridcolor = "#ECEFF1"),
     yaxis = list(title = "Boat Speed (m/s)", zeroline = FALSE, gridcolor = "#ECEFF1"),
@@ -1179,11 +1173,11 @@ build_efficiency_map_plotly <- function(peers, sel_session_ids = character(0), a
     hovermode = "closest",
     annotations = list(
       list(x = 0.02, y = 0.97, xref = "paper", yref = "paper", xanchor = "left", yanchor = "top",
-           text = "<b>▲ Run-Efficient</b> (Higher Speed per Watt)",
+           text = "<b>â² Run-Efficient</b> (Higher Speed per Watt)",
            showarrow = FALSE, font = list(size = 10.5, color = "#1B5E20"),
            bgcolor = "rgba(232, 245, 233, 0.8)", borderpad = 3),
       list(x = 0.98, y = 0.03, xref = "paper", yref = "paper", xanchor = "right", yanchor = "bottom",
-           text = "<b>▼ Drive-Heavy</b> (Higher Power per m/s)",
+           text = "<b>â¼ Drive-Heavy</b> (Higher Power per m/s)",
            showarrow = FALSE, font = list(size = 10.5, color = "#B45309"),
            bgcolor = "rgba(254, 243, 199, 0.8)", borderpad = 3)
     )
@@ -1193,9 +1187,9 @@ build_efficiency_map_plotly <- function(peers, sel_session_ids = character(0), a
 # 14. Render Metric Glossary & Benchmark References
 render_summary_context <- function(is_scull = TRUE) {
   len_bench_text <- if (is_scull) {
-    "Senior Sculling benchmark: 80° - 85° (Total Arc: ~105° - 110°)."
+    "Senior Sculling benchmark: 80Â° - 85Â° (Total Arc: ~105Â° - 110Â°)."
   } else {
-    "Senior Sweep benchmark: 68° - 74° (Total Arc: ~85° - 92°)."
+    "Senior Sweep benchmark: 68Â° - 74Â° (Total Arc: ~85Â° - 92Â°)."
   }
   
   pow_bench_text <- if (is_scull) {
@@ -1213,18 +1207,18 @@ render_summary_context <- function(is_scull = TRUE) {
       tags$div(
         style = "flex: 1 1 290px; background: #F8FAFC; border: 1px solid #CFD8DC; border-top: 3px solid #1976D2; border-radius: 6px; padding: 10px 12px;",
         tags$div(style = "font-weight: 700; font-size: 12.5px; color: #0D47A1; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;",
-                 tags$span("⚡"), tags$span("Propulsion & Power Delivery")),
+                 tags$span("â¡"), tags$span("Propulsion & Power Delivery")),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong(if (is_scull) "Rower Power (W): " else "Swivel Power (W): "),
                  "Average mechanical power delivered across the drive phase. ",
                  tags$span(style = "color: #546E7A; font-style: italic;", pow_bench_text)),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Work Per Stroke (WPS, J): "),
-                 "Mechanical work energy delivered per stroke cycle (Power × 60 / Rating). Evaluates whether power increases across stroke rating are sustained by high impulse rather than cadence alone. Typical Senior 1x range: ~650 - 780 J (aerobic base) down to ~480 - 560 J (race pace)."),
+                 "Mechanical work energy delivered per stroke cycle (Power Ã 60 / Rating). Evaluates whether power increases across stroke rating are sustained by high impulse rather than cadence alone. Typical Senior 1x range: ~650 - 780 J (aerobic base) down to ~480 - 560 J (race pace)."),
         tags$div(
                  tags$strong("Force Timing (Angle @ Peak F): "),
                  "Gate angle where peak pin force occurs. Senior benchmark is ",
-                 tags$span(style = "font-weight: 600; color: #1565C0;", "-18° to -22°"),
+                 tags$span(style = "font-weight: 600; color: #1565C0;", "-18Â° to -22Â°"),
                  " (in front of the pin), reflecting strong, early leg-drive engagement rather than late back/arm loading. Angle @ 70% Force (Angle07F) benchmarks front-end force rate of rise.")
       ),
       
@@ -1232,25 +1226,25 @@ render_summary_context <- function(is_scull = TRUE) {
       tags$div(
         style = "flex: 1 1 290px; background: #F8FAFC; border: 1px solid #CFD8DC; border-top: 3px solid #2E7D32; border-radius: 6px; padding: 10px 12px;",
         tags$div(style = "font-weight: 700; font-size: 12.5px; color: #1B5E20; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;",
-                 tags$span("📐"), tags$span("Stroke Geometry & Connection")),
+                 tags$span("ð"), tags$span("Stroke Geometry & Connection")),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Effective Length (deg): "),
                  "The active propulsion arc where blade forces transmit into boat acceleration (Total Arc minus Catch & Finish slips). ",
                  tags$span(style = "color: #546E7A; font-style: italic;", len_bench_text)),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Arc Efficiency (%): "),
-                 "Percentage of the total swept oar arc utilized for active propulsion: (Effective Length / Total Length) × 100. Senior benchmark is ",
-                 tags$span(style = "font-weight: 600; color: #2E7D32;", "≥ 80% - 85%"),
+                 "Percentage of the total swept oar arc utilized for active propulsion: (Effective Length / Total Length) Ã 100. Senior benchmark is ",
+                 tags$span(style = "font-weight: 600; color: #2E7D32;", "â¥ 80% - 85%"),
                  ". High arc efficiency indicates minimal slip at both turnaround boundaries."),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Catch Slip (deg): "),
                  "Angular travel from water contact to positive blade lock-on. Target is ",
-                 tags$span(style = "font-weight: 600; color: #2E7D32;", "≤ 8.0° - 8.5°"),
+                 tags$span(style = "font-weight: 600; color: #2E7D32;", "â¤ 8.0Â° - 8.5Â°"),
                  ". Lower values indicate crisp, direct connection without missing front-end water."),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Finish Slip (deg): "),
                  "Angular travel during extraction before force drops to zero. Benchmark: ",
-                 tags$span(style = "font-weight: 600; color: #E65100;", "≤ 12° - 14°"),
+                 tags$span(style = "font-weight: 600; color: #E65100;", "â¤ 12Â° - 14Â°"),
                  "."),
         tags$div(
                  tags$strong("Break-Even Cadence (spm): "),
@@ -1261,12 +1255,12 @@ render_summary_context <- function(is_scull = TRUE) {
       tags$div(
         style = "flex: 1 1 290px; background: #F8FAFC; border: 1px solid #CFD8DC; border-top: 3px solid #00897B; border-radius: 6px; padding: 10px 12px;",
         tags$div(style = "font-weight: 700; font-size: 12.5px; color: #004D40; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;",
-                 tags$span("🚣"), tags$span("Boat Run & Recovery Dynamics")),
+                 tags$span("ð£"), tags$span("Boat Run & Recovery Dynamics")),
         tags$div(style = "margin-bottom: 6px;",
-                 tags$strong("Hydro Efficiency (v³/W): "),
-                 "Ratio of boat speed cubed to mechanical rower power (MeanSpeed³ / RowerPower). Accounts for cubic hull drag power (P_drag ∝ v³). Higher values indicate superior hull glide, hydrodynamics, and effective power transfer into hull speed."),
+                 tags$strong("Hydro Efficiency (vÂ³/W): "),
+                 "Ratio of boat speed cubed to mechanical rower power (MeanSpeedÂ³ / RowerPower). Accounts for cubic hull drag power (P_drag â vÂ³). Higher values indicate superior hull glide, hydrodynamics, and effective power transfer into hull speed."),
         tags$div(style = "margin-bottom: 6px;",
-                 tags$strong("Catch Check Accel (m/s²): "),
+                 tags$strong("Catch Check Accel (m/sÂ²): "),
                  "Minimum hull deceleration dip immediately prior to blade entry. Measures boat braking/check caused by abrupt slide reversal or premature foot-stretcher braking before blades anchor. Closer to 0 (less negative) indicates clean, check-free entry."),
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Recovery Speed Ratio (RSR): "),
@@ -1276,11 +1270,11 @@ render_summary_context <- function(is_scull = TRUE) {
         tags$div(style = "margin-bottom: 6px;",
                  tags$strong("Velocity Retention (%): "),
                  "Minimum boat speed just prior to blade entry relative to peak surge speed on recovery (v_min / v_max). Target: ",
-                 tags$span(style = "font-weight: 600; color: #00796B;", "≥ 60% - 65%"),
+                 tags$span(style = "font-weight: 600; color: #00796B;", "â¥ 60% - 65%"),
                  ". Indicates clean slide roll into the catch without check."),
         tags$div(
                  tags$strong("Distance Per Stroke (DPS, m) & Recovery DPS (%): "),
-                 "Total forward distance traveled per complete stroke cycle (Speed × 60 / Rate), and proportion covered during recovery glide (typically ",
+                 "Total forward distance traveled per complete stroke cycle (Speed Ã 60 / Rate), and proportion covered during recovery glide (typically ",
                  tags$span(style = "font-weight: 600; color: #00796B;", "52% - 56%"),
                  ").")
       )
@@ -1373,10 +1367,10 @@ build_athlete_biomech_report_data <- function(ath_name, ath_id, md = load_biomec
     if (is.na(peak_force_n) || peak_force_n < 300) peak_force_n <- if (is_scull) 550 + (rate - 20) * 10 else 750 + (rate - 20) * 12
     peak_pos <- if (!is.na(max_f_pc) && max_f_pc > 10 && max_f_pc < 90) round(max_f_pc) else 40
     
-    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Catch angle", unit = "°", value = round(c_ang, 1))
-    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Finish angle", unit = "°", value = round(f_ang, 1))
-    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Catch slip", unit = "°", value = round(c_slip, 1))
-    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Finish wash", unit = "°", value = round(f_slip, 1))
+    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Catch angle", unit = "Â°", value = round(c_ang, 1))
+    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Finish angle", unit = "Â°", value = round(f_ang, 1))
+    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Catch slip", unit = "Â°", value = round(c_slip, 1))
+    bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Finish wash", unit = "Â°", value = round(f_slip, 1))
     bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Peak handle force", unit = "N", value = peak_force_n)
     bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Peak force position", unit = "% drive", value = peak_pos)
     bio_rows[[length(bio_rows)+1]] <- data.frame(athlete_id = final_id, date = rep_date, rate_spm = rate, metric = "Mean power", unit = "W", value = round(pow, 1))

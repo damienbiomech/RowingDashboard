@@ -18,7 +18,6 @@ get_biomech_db_path <- function() {
   dataset_id <- "90c3600"
   filename <- "Rowing_Biomechanics_Metrics.db"
   dataset_url = "https://prod-backend.ludisanalytics.com/v2/api/ludisurl/%s?filePath=%s"
-  
   url_file <- sprintf(dataset_url, dataset_id, filename)
   resp <- request(url_file) |> 
     req_headers(`x-api-key` = LUDIS_KEY) |> 

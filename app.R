@@ -148,13 +148,15 @@ fetch_ams_event_data <- function(form_name, days_back = 5, url = ams_url,
 }
 
 # Step 1: Trunk Testing #
-AMS_Trunk <- fetch_ams_event_data(form_name = "NSWIS - Rowing - Trunk Testing")
+AMS_Trunk <- fetch_ams_event_data(form_name = "NSWIS - Rowing - MSK/Trunk Testing")
 
 df_trunk <- AMS_Trunk %>% rename(Name = about) %>% 
-  mutate(Date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
-  select(Date, Name,`Prone Endurance`,`Supine Endurance`,
-         `Left Side Hold`,`Right Side Hold`)
-df_trunk <- left_join(df_trunk, Club_list, by = "Name")
+  mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
+  select(date, name,`Prone Hold (Biering-Sorensen test)`,`Supine Endurance`,
+         `Side Hold Left`,`Side Hold Right`) %>% 
+  rename(`Prone Endurance` = `Prone Hold (Biering-Sorensen Test)`,
+         `Left Side Hold` = `Side Hold Left`,
+         `Right Side Hold` = `Side Hold Right`)
 
 gender_means <- df_trunk %>%
   group_by(Gender) %>%

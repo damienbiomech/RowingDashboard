@@ -213,7 +213,7 @@ strength_csv <- left_join(strength_csv,Athlete_ID,by="name")
 ########################
 
 df_strength <- left_join(df_strength, Club_list, by = "name") %>% 
-  dplyr::filter(!is.na(Club)) %>% 
+  dplyr::filter(!is.na(club)) %>% 
   rename_with(~ gsub(" \\(kg\\)", "", .)) %>% 
   rename_with(~ gsub(" \\(reps\\)", "", .))
 
@@ -222,8 +222,8 @@ strength_gender_means <- df_strength %>%
   summarise(
     across(c(Squat, `Bench Pull`, Deadlift, `Bench Press`,`Pull/ Chin Ups`), 
            \(x) mean(x, na.rm = TRUE)),
-    Name = "Squad Mean",
-    Date = as.Date(NA))
+    name = "Squad Mean",
+    date = as.Date(NA))
 
 df_strength <- bind_rows(df_strength, strength_gender_means)
 

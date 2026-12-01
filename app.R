@@ -190,10 +190,29 @@ df_trunk <- dplyr::bind_rows(df_trunk, gender_means)
 # Step 2: Strength Testing #
 AMS_Strength <- fetch_ams_event_data(form_name = "NSWIS - Rowing - Strength Testing")
 
-df_strength <- AMS_Strength %>% rename(Name = about) %>% 
-  mutate(Date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
-  select(Date, Name, `Squat (kg)`,`Bench Pull (kg)`,`Deadlift (kg)`,
+df_strength <- AMS_Strength %>% rename(name = about) %>% 
+  mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
+  select(date, name, `Squat (kg)`,`Bench Pull (kg)`,`Deadlift (kg)`,
          `Bench Press (kg)`,`Pull/ Chin Ups (reps)`)
+
+########################
+
+# Save for report card #
+metric_list <- data.frame(test = c("Squat", "Bench Pull","Deadlift","Bench Press", "Pull/ Chin Ups"),
+                          unit = c("kg", "kg", "kg", "kg", "reps"))
+
+strength_csv <- df_strength %>% 
+  pivot_longer(cols = any_of(starts_with(metric_list$test)),
+               names_to = "test", values_to = "value") %>%
+  mutate(
+    test = str_remove(test, regex("\\s*\\(\\s*(kg|reps)\\s*\\)\\s*$", ignore_case = TRUE)))
+
+strength_csv <- left_join(strength_csv,metric_list,by="test")
+strength_csv <- left_join(strength_csv,Athlete_ID,by="name")
+
+########################
+
+
 df_strength <- left_join(df_strength, Club_list, by = "Name") %>% 
   dplyr::filter(!is.na(Club)) %>% 
   rename_with(~ gsub(" \\(kg\\)", "", .)) %>% 

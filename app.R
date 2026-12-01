@@ -152,7 +152,7 @@ AMS_Trunk <- fetch_ams_event_data(form_name = "NSWIS - Rowing - MSK/Trunk Testin
 
 df_trunk <- AMS_Trunk %>% rename(name = about) %>% 
   mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>% 
-  select(date, name,`Prone Hold (Biering-Sorensen test)`,`Supine Endurance`,
+  select(date, name,`Prone Hold (Biering-Sorensen Test)`,`Supine Endurance`,
          `Side Hold Left`,`Side Hold Right`) %>% 
   rename(`Prone Endurance` = `Prone Hold (Biering-Sorensen Test)`,
          `Left Side Hold` = `Side Hold Left`,

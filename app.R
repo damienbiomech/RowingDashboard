@@ -414,6 +414,7 @@ if (nrow(Bio_MetaData) == 0 && exists("MetaData") && nrow(MetaData) > 0) {
 
 ################################################################################
 
+
 ui <- dashboardPage(
   skin = "blue",
   dashboardHeader(title = "Rowing Dashboard", titleWidth = 230),
@@ -424,92 +425,168 @@ ui <- dashboardPage(
                      hr(),
                      selectizeInput("athlete_ui", label="Athlete", choices="")
                    ),
-                   div(style = "padding: 10px 15px;",
+                   div(style = "padding: 10px 15px 6px 15px;",
                        downloadButton("download_report_card", "Download Report Card", 
                                       class = "btn-success", 
-                                      style = "width: 100%; color: #fff; font-weight: 600; white-space: normal;"))
+                                      style = "width: 100%; color: #fff; font-weight: 600; white-space: normal;")),
+                   div(style = "padding: 4px 15px 10px 15px;",
+                       tags$button(
+                         id = "print_page_btn",
+                         type = "button",
+                         class = "btn btn-default",
+                         onclick = "window.nswisPrintPage();",
+                         style = "width: 100%; font-weight: 600; color: #001550; background-color: #f8fafc; border-color: #cbd5e1;",
+                         icon("print"), " Print Current Page"
+                       ))
   ),
   dashboardBody(
-    tags$head(includeCSS("assets/report_dashboard.css")),
+    tags$head(
+      includeCSS("assets/report_dashboard.css"),
+      tags$script(HTML("
+        (function() {
+          function resizePlotsForPrint() {
+            var plots = document.querySelectorAll('.tab-pane.active .js-plotly-plot');
+            var tasks = [];
+            plots.forEach(function(el) {
+              if (window.Plotly && el.data) {
+                el.dataset.prevWidth = el.style.width || '';
+                tasks.push(Plotly.relayout(el, { autosize: false, width: 670 }));
+              }
+            });
+            return Promise.all(tasks);
+          }
+          function restorePlotsAfterPrint() {
+            var plots = document.querySelectorAll('.js-plotly-plot');
+            plots.forEach(function(el) {
+              if (window.Plotly && el.data) {
+                el.style.width = el.dataset.prevWidth || '100%';
+                Plotly.relayout(el, { autosize: true, width: null }).then(function() {
+                  Plotly.Plots.resize(el);
+                });
+              }
+            });
+          }
+          window.addEventListener('beforeprint', resizePlotsForPrint);
+          window.addEventListener('afterprint', restorePlotsAfterPrint);
+          window.nswisPrintPage = function() {
+            resizePlotsForPrint().then(function() {
+              setTimeout(function() { window.print(); }, 120);
+            }).catch(function() {
+              window.print();
+            });
+          };
+        })();
+      "))
+    ),
+    uiOutput("print_header_ui"),
     tabsetPanel(
-      tabPanel("Benchmarks",
-               h4(),
-               box(title = "Profile", status = "primary", width = 12,
-                   solidHeader = TRUE, collapsible = TRUE, height = "500px", 
-                   plotlyOutput("spider", height = "400px")),
+      tabPanel("Domestic Racing",
                div(style = "padding: 10px 0;",
-                   uiOutput("physiology_dashboard_ui"),
-                   comments_panel_ui("comments_physiology", "Physiology & Benchmarks"))
+                   div(class = "no-print",
+                       fluidRow(
+                         column(width = 3,
+                                selectizeInput("domestic_boat_class_ui", label = "Boat Class", 
+                                               choices = c("All"), selected = "All", width = "100%")),
+                         column(width = 3,
+                                selectizeInput("domestic_age_cat_ui", label = "Benchmark Standard",
+                                               choices = c("Open / SNR", "U23", "U19"),
+                                               selected = "Open / SNR", width = "100%"))
+                       )),
+                   div(class = "print-break-after",
+                       fluidRow(
+                         column(width = 12,
+                                box(title = "Performance Context vs. Event Benchmarks (Avg Gold Medal & A-Finalist)",
+                                    status = "primary", solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                    plotlyOutput("domestic_racing_plot", height = "420px")))
+                       )),
+                   div(class = "print-break-after",
+                       uiOutput("domestic_racing_dashboard_ui")),
+                   comments_panel_ui("comments_race", "Domestic Racing"))
       ),
-      tabPanel("On-Water",
+      tabPanel("Physiology",
+               div(style = "padding: 10px 0;",
+                   uiOutput("physiology_cards_ui"),
+                   div(class = "print-break-after",
+                       fluidRow(
+                         column(width = 6,
+                                box(title = "Physiological Profile (Radar)", status = "primary",
+                                    solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                    plotlyOutput("spider", height = "440px"))),
+                         column(width = 6,
+                                box(title = "Testing Results", status = "primary",
+                                    solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                    div(style = "min-height: 440px; overflow-x: auto;",
+                                        uiOutput("physiology_table_ui"))))
+                       )),
+                   comments_panel_ui("comments_physiology", "Physiology"))
+      ),
+      tabPanel("Technical",
                h4(),
-               fluidRow(
-                 column(width = 4,
-                        selectizeInput("set.Boat", label = "Boat Class", choices = NULL, width = "100%")),
-                 column(width = 5,
-                        selectizeInput("set.Rate", label = "Stroke Rate",
-                                       choices = c("All Rates", "20", "20-24", "24-28", "28-32", "32-36", "36-40", ">40"),
-                                       selected = "All Rates", multiple = TRUE,
-                                       options = list(plugins = list("remove_button")), width = "100%")),
-                 column(width = 3,
-                        tags$div(style = "margin-top: 25px;",
-                                 checkboxInput("set.Only2km", label = "2km Pieces (â¥28 spm)", value = FALSE)))
-               ),
+               div(class = "no-print",
+                   fluidRow(
+                     column(width = 4,
+                            selectizeInput("set.Boat", label = "Boat Class", choices = NULL, width = "100%")),
+                     column(width = 5,
+                            selectizeInput("set.Rate", label = "Stroke Rate",
+                                           choices = c("All Rates", "20", "20-24", "24-28", "28-32", "32-36", "36-40", ">40"),
+                                           selected = "All Rates", multiple = TRUE,
+                                           options = list(plugins = list("remove_button")), width = "100%")),
+                     column(width = 3,
+                            tags$div(style = "margin-top: 25px;",
+                                     checkboxInput("set.Only2km", label = "2km Pieces (≥28 spm)", value = FALSE)))
+                   )),
                uiOutput("SummaryCards"),
                uiOutput("SummaryArchetype"),
-               fluidRow(
-                 column(width = 6,
-                        box(title = "Biomechanical Fingerprint (Radar)", status = "success", 
-                            solidHeader = TRUE, collapsible = TRUE, width = 12,
-                            plotlyOutput("SummaryRadar", height = 440))),
-                 column(width = 6,
-                        box(title = "Core Capabilities & Stroke Profile", status = "success", 
-                            solidHeader = TRUE, collapsible = TRUE, width = 12,
-                            plotOutput("SummaryPanels", height = 440)))
-               ),
-               fluidRow(
-                 column(width = 12,
-                        box(title = "Boat-Class Power vs. Speed Efficiency Map (Drive vs. Boat Run)", status = "primary",
-                            solidHeader = TRUE, collapsible = TRUE, width = 12,
-                            plotlyOutput("SummaryEfficiencyMap", height = 360)))
-               ),
-               fluidRow(
-                 column(width = 12,
-                        box(title = "Metric Glossary & Benchmark References", status = "info", 
-                            solidHeader = TRUE, collapsible = TRUE, collapsed = FALSE, width = 12,
-                            uiOutput("SummaryContext")))
-               ),
-               comments_panel_ui("comments_biomechanics", "On-Water Biomechanics")
+               div(class = "print-break-after",
+                   fluidRow(
+                     column(width = 6,
+                            box(title = "Biomechanical Fingerprint (Radar)", status = "success", 
+                                solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                plotlyOutput("SummaryRadar", height = 440))),
+                     column(width = 6,
+                            box(title = "Core Capabilities & Stroke Profile", status = "success", 
+                                solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                plotOutput("SummaryPanels", height = 440)))
+                   )),
+               div(class = "print-break-after",
+                   fluidRow(
+                     column(width = 12,
+                            box(title = "Boat-Class Power vs. Speed Efficiency Map (Drive vs. Boat Run)", status = "primary",
+                                solidHeader = TRUE, collapsible = TRUE, width = 12,
+                                plotlyOutput("SummaryEfficiencyMap", height = 360)))
+                   )),
+               div(class = "print-break-after",
+                   fluidRow(
+                     column(width = 12,
+                            box(title = "Metric Glossary & Benchmark References", status = "info", 
+                                solidHeader = TRUE, collapsible = TRUE, collapsed = FALSE, width = 12,
+                                uiOutput("SummaryContext")))
+                   )),
+               comments_panel_ui("comments_biomechanics", "Technical")
       ),
       tabPanel("MSK",
                div(style = "padding: 10px 0;",
-                   uiOutput("msk_dashboard_ui"),
+                   div(class = "print-break-after",
+                       uiOutput("msk_dashboard_ui")),
                    comments_panel_ui("comments_msk", "Musculoskeletal Screening"))
       ),
       tabPanel("Trunk",
                div(style = "padding: 10px 0;",
-                   uiOutput("trunk_dashboard_ui"),
+                   div(class = "print-break-after",
+                       uiOutput("trunk_dashboard_ui")),
                    comments_panel_ui("comments_trunk", "Trunk Capacity"))
       ),
       tabPanel("Strength",
                div(style = "padding: 10px 0;",
-                   uiOutput("strength_dashboard_ui"),
+                   div(class = "print-break-after",
+                       uiOutput("strength_dashboard_ui")),
                    comments_panel_ui("comments_strength", "Strength"))
       ),
       tabPanel("Jumps",
                div(style = "padding: 10px 0;",
-                   uiOutput("jumps_dashboard_ui"),
+                   div(class = "print-break-after",
+                       uiOutput("jumps_dashboard_ui")),
                    comments_panel_ui("comments_jumps", "Jumps / ForceDecks"))
-      ),
-      tabPanel("Domestic Racing",
-               div(style = "padding: 10px 0;",
-                   fluidRow(
-                     column(width = 3,
-                            selectizeInput("domestic_boat_class_ui", label = "Boat Class", 
-                                           choices = c("All"), selected = "All", width = "100%"))
-                   ),
-                   uiOutput("domestic_racing_dashboard_ui"),
-                   comments_panel_ui("comments_race", "Domestic Racing"))
       )
     )
   )
@@ -519,6 +596,22 @@ ui <- dashboardPage(
 
 ### Server ###
 server <- function(input, output, session) {
+  
+  output$print_header_ui <- renderUI({
+    ath <- input$athlete_ui %||% ""
+    club_lbl <- ""
+    if (nzchar(ath) && exists("Club_list")) {
+      m <- Club_list[tolower(trimws(Club_list$name)) == tolower(trimws(ath)), , drop = FALSE]
+      if (nrow(m) > 0 && !is.na(m$club[1])) club_lbl <- paste0(" · ", as.character(m$club[1]))
+    }
+    div(
+      class = "print-only-header",
+      div(style = "font-size:18px; font-weight:800; color:#001550;",
+          paste0("NSWIS Rowing Dashboard", if (nzchar(ath)) paste0(" — ", ath, club_lbl) else "")),
+      div(style = "font-size:11px; color:#5B6478;",
+          paste0("Printed ", format(Sys.Date(), "%d %b %Y")))
+    )
+  })
   
   comments_rv <- reactiveVal(load_practitioner_comments())
   selected_athlete_r <- reactive(input$athlete_ui)
@@ -839,9 +932,14 @@ server <- function(input, output, session) {
   
   ### MSK, Trunk & Physiology Dashboard Layouts ###
   
-  output$physiology_dashboard_ui <- renderUI({
+  output$physiology_cards_ui <- renderUI({
     req(input$athlete_ui)
-    HTML(render_physiology_dashboard_html(input$athlete_ui, physiology_csv, report_benchmarks, comments_rv(), Club_list))
+    HTML(render_physiology_dashboard_html(input$athlete_ui, physiology_csv, report_benchmarks, comments_rv(), Club_list, part = "cards"))
+  })
+
+  output$physiology_table_ui <- renderUI({
+    req(input$athlete_ui)
+    HTML(render_physiology_dashboard_html(input$athlete_ui, physiology_csv, report_benchmarks, comments_rv(), Club_list, part = "table"))
   })
 
   output$msk_dashboard_ui <- renderUI({
@@ -904,6 +1002,30 @@ server <- function(input, output, session) {
     new_sel <- if (!is.null(cur_sel) && cur_sel %in% choices) cur_sel else "All"
     
     updateSelectizeInput(session, "domestic_boat_class_ui", choices = choices, selected = new_sel)
+
+    # Default benchmark standard to athlete's current category
+    ath_cat_row <- Athletes_master[tolower(trimws(Athletes_master$name)) == tolower(trimws(ath_name)), , drop = FALSE]
+    def_age <- "Open / SNR"
+    if (nrow(ath_cat_row) > 0 && "category" %in% names(ath_cat_row) && !is.na(ath_cat_row$category[1])) {
+      cat_u <- toupper(trimws(as.character(ath_cat_row$category[1])))
+      if (grepl("U19|JUN|JNR", cat_u)) def_age <- "U19"
+      else if (grepl("U23|U21", cat_u)) def_age <- "U23"
+    }
+    updateSelectizeInput(session, "domestic_age_cat_ui", selected = def_age)
+  })
+
+  output$domestic_racing_plot <- renderPlotly({
+    req(input$athlete_ui)
+    p <- build_domestic_racing_plot(
+      ath_name      = input$athlete_ui,
+      races_df      = domestic_races_db,
+      finals_bm_df  = domestic_finals_bm_db,
+      athlete_id_df = Athlete_ID,
+      boat_filter   = input$domestic_boat_class_ui %||% "All",
+      age_standard  = input$domestic_age_cat_ui %||% "Open / SNR"
+    )
+    shiny::validate(shiny::need(!is.null(p), "No domestic race results available for this selection."))
+    p
   })
 
   output$domestic_racing_dashboard_ui <- renderUI({

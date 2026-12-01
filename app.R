@@ -9,6 +9,7 @@ library(smartabaseR)
 library(httr2)
 library(readr)
 library(scales)
+library(rmarkdown)
 
 ################################################################################
 

@@ -348,3 +348,95 @@ table.rc td {
 table.rc td:first-child {
   text-align: left;
 }
+
+/* Print-only athlete header (hidden on screen) */
+.print-only-header {
+  display: none;
+}
+
+/* Clean page printing with page breaks between boxes */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html, body, .wrapper, .content-wrapper, .content, .tab-content {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .main-header,
+  .main-sidebar,
+  .left-side,
+  .nav-tabs,
+  .no-print,
+  .box-tools,
+  .shiny-notification-panel {
+    display: none !important;
+  }
+
+  .tab-pane:not(.active) {
+    display: none !important;
+  }
+
+  .print-only-header {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid #001550;
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+  }
+
+  .box,
+  .report-dashboard-container,
+  .sc-card {
+    box-shadow: none !important;
+    border: 1px solid #DDE3EE !important;
+    max-width: 100% !important;
+  }
+
+  .box,
+  .comments-print-box,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-break-after {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .comments-print-box > div {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .col-sm-6 {
+    width: 100% !important;
+    float: none !important;
+  }
+
+  .js-plotly-plot,
+  .plotly,
+  .plot-container,
+  .svg-container,
+  .shiny-plot-output img {
+    max-width: 100% !important;
+  }
+
+  .shiny-plot-output img {
+    height: auto !important;
+  }
+}

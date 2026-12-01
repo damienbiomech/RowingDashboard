@@ -312,19 +312,41 @@ Col_list <- "about, start_date, Test_Type, Metric, Value"
 query <- paste0("SELECT ",Col_list," FROM ",DBdirectory, ".Force_Decks_Flow")
 
 df_FDecks <- DBI::dbGetQuery(mydb,query) %>% 
-  dplyr::filter(about %in% Club_list$Name) %>%
-  rename(Name = about) %>%
-  mutate(Date = as.Date(start_date, format = "%d/%m/%Y")) %>%
+  dplyr::filter(about %in% Club_list$name) %>%
+  rename(name = about) %>%
+  mutate(date = as.Date(start_date, format = "%d/%m/%Y")) %>%
   fill(`Test_Type`, .direction = "down")
 
-df_FDecks <- left_join(df_FDecks, Club_list, by = "Name") %>%
-  dplyr::filter(!is.na(Club))
+########################
+
+# Save for report card #
+
+metric_list <- data.frame(Metric = c("Concentric Impulse","Concentric Mean Force", 
+                                     "Max Jump Height (Imp-Mom)","Peak Power"),
+                          unit = c("Nm","N","cm", "W"))
+
+FDecks_csv <- df_FDecks %>% 
+  dplyr::filter(Test_Type == "CMJ",
+                Metric %in% metric_list$Metric) %>% 
+  mutate(test = paste(Test_Type,Metric)) %>% 
+  rename(value = "Value")
+
+FDecks_csv <- left_join(FDecks_csv,metric_list,by="Metric")
+FDecks_csv <- left_join(FDecks_csv,Athlete_ID,by="name")
+FDecks_csv <- FDecks_csv %>% select(date,name,test,value,unit,athlete_id)
+
+strength_test <- bind_rows(strength_csv,FDecks_csv)
+
+########################
+
+df_FDecks <- left_join(df_FDecks, Club_list, by = "name") %>%
+  dplyr::filter(!is.na(club))
 
 FDecks_gender_means <- df_FDecks %>%
-  group_by(Gender,Test_Type,Metric) %>%
+  group_by(sex,Test_Type,Metric) %>%
   summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)),
-            Name = "Squad Mean",
-            Date = as.Date(NA), .groups = "drop_last") %>%
+            name = "Squad Mean",
+            date = as.Date(NA), .groups = "drop_last") %>%
   dplyr::filter(!is.na(Value)) %>%
   dplyr::filter(!is.na(Test_Type))
 

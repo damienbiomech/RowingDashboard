@@ -1,0 +1,350 @@
+/* NSWIS Rowing Dashboard — Styles for MSK & Trunk Dashboard Tabs */
+:root {
+  --blue: #0024D3;
+  --navy: #001550;
+  --cyan: #00B0F0;
+  --ink: #141B2D;
+  --muted: #5B6478;
+  --line: #DDE3EE;
+  --soft: #F3F6FB;
+  --green: #1E9E5A;
+  --amber: #E89B0C;
+  --red: #D6334A;
+}
+
+.report-dashboard-container {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 12px 18px 24px;
+  font-family: Arial, Helvetica, sans-serif;
+  color: var(--ink);
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(20, 27, 45, 0.08);
+}
+
+.report-dashboard-container h2.sec {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15pt;
+  font-weight: 700;
+  color: var(--cyan);
+  margin: 18px 0 10px;
+  padding: 0;
+  border: 0;
+}
+.report-dashboard-container h2.sec:first-child {
+  margin-top: 4px;
+}
+
+/* Tables */
+table.msk, table.st {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+table.msk th, table.st th {
+  background: var(--navy);
+  color: #fff;
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  text-align: center;
+  border: 1px solid var(--navy);
+}
+table.msk th:first-child, table.st th:first-child {
+  text-align: left;
+  width: 52%;
+}
+table.st th:first-child {
+  width: auto;
+}
+table.msk td, table.st td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+table.msk td:first-child, table.st td:first-child {
+  text-align: left;
+}
+table.st td {
+  padding: 6px 10px;
+}
+
+/* MSK Region Rows */
+tr.region td {
+  background: var(--soft) !important;
+  text-align: left;
+  padding: 7px 10px 5px;
+  border-bottom: 1px solid #C9D3E6;
+}
+tr.region span {
+  font-weight: 700;
+  color: var(--navy);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+tr.region em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: 8px;
+}
+td small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+/* Row tinting */
+tr[class^="row-"] td {
+  border-bottom: 1px solid #fff;
+}
+tr[class^="row-"] td:first-child {
+  box-shadow: inset 4px 0 0 var(--edge);
+}
+tr.row-g { --edge: var(--green); } tr.row-g td { background: #E6F5EC; }
+tr.row-a { --edge: var(--amber); } tr.row-a td { background: #FDF0D2; }
+tr.row-r { --edge: var(--red); }   tr.row-r td { background: #FBE1E5; }
+
+/* Legend */
+.legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+}
+.legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  flex: none;
+}
+
+/* MSK Sparklines (Trends) */
+.trends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.trend {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px 4px;
+  background: #fff;
+  min-width: 0;
+}
+.trend h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.trend h3 small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 10.5px;
+}
+.tmeta {
+  font-size: 10px;
+  color: var(--muted);
+  margin: 2px 0 3px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tmeta i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tmeta i.g { background: var(--green); }
+.tmeta i.a { background: var(--amber); }
+.tmeta i.r { background: var(--red); }
+.trend svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tnote {
+  font-size: 10px;
+  color: var(--muted);
+  margin: -2px 0 10px;
+}
+
+/* Trunk Cards Grid */
+.tgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.tcard {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 11px 4px;
+  min-width: 0;
+}
+.tcard h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tcard .meta {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin: 2px 0 4px;
+}
+.tcard .meta b {
+  color: var(--ink);
+}
+.tcard svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tcard.z-g { background: #E6F5EC; border-color: #9FD4B5; }
+.tcard.z-a { background: #FDF2D6; border-color: #F0C96A; }
+.tcard.z-r { background: #FBE4E8; border-color: #EBA3AF; }
+
+/* Status Badge Pills */
+.pill {
+  display: inline-block;
+  min-width: 0;
+  text-align: center;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.4;
+  text-transform: capitalize;
+}
+.pill.g { background: var(--green); }
+.pill.a { background: var(--amber); }
+.pill.r { background: var(--red); }
+
+/* Practitioner Comments */
+.notes {
+  border: 1px dashed #b9c3d6;
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 12px;
+  background: #fafbfd;
+  margin-top: 10px;
+  color: var(--ink);
+}
+.notes b {
+  display: block;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+/* KPI Snapshots */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.kpis.k5 {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.kpi {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--blue);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #fff;
+  min-width: 0;
+}
+.kpi span {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.kpi b {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  display: block;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.kpi b small {
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 3px;
+  color: var(--muted);
+}
+.kpi em {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.kpi.g { border-top-color: var(--green); }
+.kpi.a { border-top-color: var(--amber); }
+.kpi.r { border-top-color: var(--red); }
+.kpi.n { border-top-color: var(--line); }
+
+/* Report Card Table (rc) */
+table.rc {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+table.rc th {
+  background: var(--navy);
+  color: #fff;
+  text-align: center;
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border: 1px solid var(--navy);
+}
+table.rc th:first-child {
+  text-align: left;
+}
+table.rc td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+table.rc td:first-child {
+  text-align: left;
+}

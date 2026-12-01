@@ -14,9 +14,16 @@ suppressPackageStartupMessages({
 
 # Path to SQLite database containing telemetry and discrete metrics
 get_biomech_db_path <- function() {
-  candidate_paths <- c("Rowing_Biomechanics_Metrics.db")
-  valid <- candidate_paths[file.exists(candidate_paths)]
-  if (length(valid) > 0) normalizePath(valid[1], winslash = "/") else candidate_paths[1]
+  LUDIS_KEY <- Sys.getenv("LUDIS_API_TOKEN")
+  dataset_id <- "90c3600"
+  filename <- "Rowing_Biomechanics_Metrics.db"
+  dataset_url = "https://prod-backend.ludisanalytics.com/v2/api/ludisurl/%s?filePath=%s"
+  
+  url_file <- sprintf(dataset_url, dataset_id, filename)
+  resp <- request(url_file) |> 
+    req_headers(`x-api-key` = LUDIS_KEY) |> 
+    req_perform()
+  return(resp_body_string(resp))
 }
 
 # 1. Load Biomechanics Metadata

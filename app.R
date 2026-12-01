@@ -158,13 +158,34 @@ df_trunk <- AMS_Trunk %>% rename(Name = about) %>%
          `Left Side Hold` = `Side Hold Left`,
          `Right Side Hold` = `Side Hold Right`)
 
-gender_means <- df_trunk %>%
-  group_by(Gender) %>%
-  summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)),
-            across(where(is.character), \(x) "Squad Mean"),
-            across(where(\(x) inherits(x, "Date")), \(x) max(x, na.rm = TRUE)))
+########################
 
-df_trunk <- bind_rows(df_trunk, gender_means)
+# Save for report card #
+trunk_csv <- df_trunk %>% 
+  pivot_longer(cols = c("Prone Endurance","Supine Endurance",
+                        "Left Side Hold","Right Side Hold"),
+               names_to = "test", values_to = "value") %>%
+  mutate(unit = "s")
+trunk_csv <- left_join(trunk_csv,Athlete_ID,by="name")
+
+#########################
+
+df_trunk <- left_join(df_trunk, Club_list, by = "name")
+gender_means <- df_trunk %>%
+  dplyr::filter(!is.na(date), !is.na(sex)) %>%
+  dplyr::group_by(sex) %>%
+  dplyr::summarise(
+    `Prone Endurance` = mean(`Prone Endurance`, na.rm = TRUE),
+    `Supine Endurance` = mean(`Supine Endurance`, na.rm = TRUE),
+    `Left Side Hold` = mean(`Left Side Hold`, na.rm = TRUE),
+    `Right Side Hold` = mean(`Right Side Hold`, na.rm = TRUE),
+    name = "Squad Mean",
+    club = NA_character_,
+    .groups = "drop"
+  )
+
+df_trunk <- dplyr::bind_rows(df_trunk, gender_means)
+
 
 # Step 2: Strength Testing #
 AMS_Strength <- fetch_ams_event_data(form_name = "NSWIS - Rowing - Strength Testing")

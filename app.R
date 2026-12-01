@@ -45,31 +45,81 @@ report_comments   <- load_practitioner_comments()
 
 ###############################################################################
 
-### Import Local Data Files ###
-# Load Athlete & Club list
-Club_list <- get_ludis_csv('Athlete_list.csv',dataset_id)
+# Load Master Athlete Reference List (single source of truth) #
+Athletes_master <- get_ludis_csv('athletes.csv',dataset_id) %>%
+  mutate(athlete_id = as.character(athlete_id))
 
-## Filter by Club ##
-# Club_Options: c("SRC","SUBC","UTS")
-Club_list <- Club_list %>% dplyr::filter(Club == "UTS")
-Club_version <- TRUE
+Club_list <- Athletes_master %>%
+  mutate(sex = ifelse(toupper(substr(as.character(sex), 1, 1)) == "M", "Male", "Female"))
+Athlete_ID <- Club_list %>% select(athlete_id, name)
 
 ###############################################################################
 
-# Load Benchmarks Data & Physiology Data and clean
-db <- get_ludis_csv('AthleteProfile_DB.csv',dataset_id) |>
-  mutate(Date = as.Date(Date)) |>
-  left_join(Club_list, by = "Name", suffix = c("", ".y")) |>
-  mutate(Gender = coalesce(Gender, Gender.y)) |>
-  select(-Gender.y)
+# Load Physiology Profile Data (from Rowing_Dashboard.db SQLite) #
+db <- load_athlete_profile()
 
-setnames(db, names(db), gsub(" ", "_", names(db)))
+db <- left_join(db, Club_list, by = "name", suffix = c("", ".y")) %>% 
+  mutate(sex = coalesce(sex, sex.y)) %>% select(-sex.y)
 
-# Load RA Benchmarks
-benchmark_lookup <- get_ludis_csv('benchmarks.csv',dataset_id)
+# Build physiology dataset from db (Rowing_Dashboard.db)
+physiology_csv <- db %>%
+  mutate(
+    date = to_date(date),
+    test = case_when(
+      Test == "2000" ~ "2000 m erg",
+      Test == "5000" ~ "5000 m erg",
+      Test == "30minR20" ~ "30R20 distance",
+      Test == "2mmol" ~ "LT1 power",
+      Test == "4mmol" ~ "LT2 power",
+      TRUE ~ as.character(Test)
+    ),
+    unit = case_when(
+      test %in% c("2000 m erg", "5000 m erg") ~ "s",
+      test == "30R20 distance" ~ "m",
+      test %in% c("LT1 power", "LT2 power") ~ "W",
+      TRUE ~ ""
+    ),
+    value = case_when(
+      test %in% c("2000 m erg", "5000 m erg") ~ time_to_sec(Time_or_Split),
+      test == "30R20 distance" ~ round(1800 * 500 / time_to_sec(Split)),
+      test %in% c("LT1 power", "LT2 power") ~ as.numeric(Power),
+      TRUE ~ as.numeric(Power)
+    )
+  ) %>%
+  dplyr::filter(!is.na(value), !is.na(test), !is.na(date)) %>%
+  select(athlete_id, date, test, unit, value) %>%
+  distinct(athlete_id, date, test, .keep_all = TRUE) %>%
+  arrange(athlete_id, date, test)
 
-# Load Biomechanics Boat Class & Age Group Means #
-SBS_ave <- get_ludis_csv("DB_ave.csv",dataset_id)
+# Build lactate dataset from db 2mmol/4mmol
+lactate_csv <- db %>%
+  dplyr::filter(Test %in% c("2mmol", "4mmol"), !is.na(Power)) %>%
+  mutate(
+    date = to_date(date),
+    power_w = as.numeric(Power),
+    lactate_mmol = ifelse(Test == "2mmol", 2.0, 4.0)
+  ) %>%
+  select(athlete_id, date, power_w, lactate_mmol) %>%
+  distinct(athlete_id, date, power_w, lactate_mmol, .keep_all = TRUE) %>%
+  arrange(athlete_id, date, lactate_mmol)
+
+# Load RA Benchmarks #
+benchmark_lookup <- read.csv("data/Dashboard_benchmarks.csv")
+
+# Canonical Rowing Boat Classes
+CANONICAL_BOAT_CLASSES <- c(
+  "LM1X", "LW1X", "LM2X", "LW2X", "LM4X", "LW4X", "LM4-", "LW4-",
+  "M1X", "W1X", "M2X", "W2X", "M2-", "W2-", "M2+", "W2+",
+  "M4X", "W4X", "M4-", "W4-", "M4+", "W4+",
+  "M8+", "W8+",
+  "CM1X", "CW1X",
+  "PR1M1X", "PR1W1X", "PR2Mix2X", "PR3M1X", "PR3W1X", "PR3Mix2X", "PR3Mix4+"
+)
+
+# Load Biomechanics Benchmarks, Metadata & Domestic Races (from SQLite DBs)
+SBS_ave           <- load_biomech_benchmarks()
+Bio_MetaData      <- load_biomech_metadata()
+domestic_races_db <- load_domestic_races()
 
 ###############################################################################
 

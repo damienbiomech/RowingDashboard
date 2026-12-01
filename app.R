@@ -419,113 +419,119 @@ ui <- dashboardPage(
   dashboardHeader(title = "Rowing Dashboard", titleWidth = 230),
   dashboardSidebar(width = 230,
                    sidebarMenu(
-                     img(src="www/nswis_logo.jpg", width = "100%"),
+                     img(src="nswis_logo.jpg", width = "100%"),
                      selectizeInput("club_ui", label = "Club", choices = ""),
                      hr(),
-                     selectizeInput("athlete_ui", label = "Athlete", choices = "")
-                   )
+                     selectizeInput("athlete_ui", label="Athlete", choices="")
+                   ),
+                   div(style = "padding: 10px 15px;",
+                       downloadButton("download_report_card", "Download Report Card", 
+                                      class = "btn-success", 
+                                      style = "width: 100%; color: #fff; font-weight: 600; white-space: normal;"))
   ),
   dashboardBody(
+    tags$head(includeCSS("assets/report_dashboard.css")),
     tabsetPanel(
       tabPanel("Benchmarks",
                h4(),
-               box(title = "Profile", status = "primary", width = 10,
-                   solidHeader = TRUE, collapsible = TRUE, height = "600px", 
-                   plotlyOutput("spider", height = "500px"))
+               box(title = "Profile", status = "primary", width = 12,
+                   solidHeader = TRUE, collapsible = TRUE, height = "500px", 
+                   plotlyOutput("spider", height = "400px")),
+               div(style = "padding: 10px 0;",
+                   uiOutput("physiology_dashboard_ui"),
+                   comments_panel_ui("comments_physiology", "Physiology & Benchmarks"))
       ),
       tabPanel("On-Water",
                h4(),
-               fluidRow(column(width = 3,
-                               selectizeInput("set.Boat", 
-                                              label = "Boat Class","", 
-                                              choices = NULL, 
-                                              width = "100%")),
-                        column(width = 3,
-                               selectizeInput("set.Rate", 
-                                              label = "Stroke Rate","20", 
-                                              choices = c("20","20-24","24-28",
-                                                          "28-32","32-36",
-                                                          "36-40",">40"),
-                                              width = "100%"))),
-               box(title = "Length", status = "success", 
-                   solidHeader = TRUE, collapsible = TRUE, width = 10,
-                   plotOutput("BoxPlot_Length", height = 140)),
-               box(title = "Propulsion", status = "success", 
-                   solidHeader = TRUE, collapsible = TRUE, width = 10,
-                   plotOutput("BoxPlot_Propulsion", height = 140))
+               fluidRow(
+                 column(width = 4,
+                        selectizeInput("set.Boat", label = "Boat Class", choices = NULL, width = "100%")),
+                 column(width = 5,
+                        selectizeInput("set.Rate", label = "Stroke Rate",
+                                       choices = c("All Rates", "20", "20-24", "24-28", "28-32", "32-36", "36-40", ">40"),
+                                       selected = "All Rates", multiple = TRUE,
+                                       options = list(plugins = list("remove_button")), width = "100%")),
+                 column(width = 3,
+                        tags$div(style = "margin-top: 25px;",
+                                 checkboxInput("set.Only2km", label = "2km Pieces (≥28 spm)", value = FALSE)))
+               ),
+               uiOutput("SummaryCards"),
+               uiOutput("SummaryArchetype"),
+               fluidRow(
+                 column(width = 6,
+                        box(title = "Biomechanical Fingerprint (Radar)", status = "success", 
+                            solidHeader = TRUE, collapsible = TRUE, width = 12,
+                            plotlyOutput("SummaryRadar", height = 440))),
+                 column(width = 6,
+                        box(title = "Core Capabilities & Stroke Profile", status = "success", 
+                            solidHeader = TRUE, collapsible = TRUE, width = 12,
+                            plotOutput("SummaryPanels", height = 440)))
+               ),
+               fluidRow(
+                 column(width = 12,
+                        box(title = "Boat-Class Power vs. Speed Efficiency Map (Drive vs. Boat Run)", status = "primary",
+                            solidHeader = TRUE, collapsible = TRUE, width = 12,
+                            plotlyOutput("SummaryEfficiencyMap", height = 360)))
+               ),
+               fluidRow(
+                 column(width = 12,
+                        box(title = "Metric Glossary & Benchmark References", status = "info", 
+                            solidHeader = TRUE, collapsible = TRUE, collapsed = FALSE, width = 12,
+                            uiOutput("SummaryContext")))
+               ),
+               comments_panel_ui("comments_biomechanics", "On-Water Biomechanics")
       ),
       tabPanel("MSK",
-               h4(),
-               selectInput("MSK_metric_ui", "Select Metric:", 
-                           choices = c("All", "Thoracic Rotation", "Active Slump", 
-                                       "Thomas Hip Extension", "Thomas Hip Abduction", 
-                                       "Hip Flexion", "Hip Internal Rotation", 
-                                       "Active Knee Extension", "Ankle Dorsiflexion", 
-                                       "Sit & Reach", "Long Sit Rockover"),
-                           selected = "All"),
-               box(title = "Profile", status = "primary", 
-                   solidHeader = TRUE, collapsible = TRUE, 
-                   height = "500px", width = 10,
-                   plotlyOutput("MSK_plot", height = "400px"))
+               div(style = "padding: 10px 0;",
+                   uiOutput("msk_dashboard_ui"),
+                   comments_panel_ui("comments_msk", "Musculoskeletal Screening"))
       ),
       tabPanel("Trunk",
-               h4(),
-               selectInput("trunk_metric_ui", "Select Metric:", 
-                           choices = c("All", "Prone Endurance", "Supine Endurance", 
-                                       "Left Side Hold", "Right Side Hold"),
-                           selected = "All"),
-               box(title = "Profile", status = "primary", width = 10,
-                   solidHeader = TRUE, collapsible = TRUE, height = "500px",
-                   fluidRow(
-                     column(width = 6, 
-                            plotlyOutput("trunk_plot_left", height = "400px")),
-                     column(width = 6, 
-                            plotlyOutput("trunk_plot_right", height = "400px"))
-                   ))
+               div(style = "padding: 10px 0;",
+                   uiOutput("trunk_dashboard_ui"),
+                   comments_panel_ui("comments_trunk", "Trunk Capacity"))
       ),
       tabPanel("Strength",
-               h4(),
-               selectInput("strength_metric_ui", "Select Metric:", 
-                           choices = c("All", "Squat", "Bench Pull", "Deadlift", "Bench Press", "Pull/ Chin Ups"),
-                           selected = "All"),
-               box(title = "Profile", status = "primary", 
-                   solidHeader = TRUE, collapsible = TRUE, 
-                   height = "500px", width = 10,
-                   plotlyOutput("strength_plot", height = "400px"))
+               div(style = "padding: 10px 0;",
+                   uiOutput("strength_dashboard_ui"),
+                   comments_panel_ui("comments_strength", "Strength"))
       ),
-      tabPanel("Force Decks",
-               h4(),
-               selectInput("FDecks_test_ui", "Select Test:", 
-                           choices = c("All", "CMJ", "SJ","IMTP","ISOT","LCMJ"),
-                           selected = "CMJ"),
-               box(title = "Profile", status = "primary", 
-                   solidHeader = TRUE, collapsible = TRUE, 
-                   height = "600px", width = 10,
-                   fluidRow(column(width = 10,
-                                   plotlyOutput("FDecks_plot_left", width = "100%", height = "160px"))),
-                   br(),
-                   fluidRow(column(width = 10,
-                                   plotlyOutput("FDecks_plot_mid", width = "100%", height = "160px"))),
-                   br(),
-                   fluidRow(column(width = 10,
-                                   plotlyOutput("FDecks_plot_right", width = "100%", height = "160px")))
-               )
+      tabPanel("Jumps",
+               div(style = "padding: 10px 0;",
+                   uiOutput("jumps_dashboard_ui"),
+                   comments_panel_ui("comments_jumps", "Jumps / ForceDecks"))
+      ),
+      tabPanel("Domestic Racing",
+               div(style = "padding: 10px 0;",
+                   fluidRow(
+                     column(width = 3,
+                            selectizeInput("domestic_boat_class_ui", label = "Boat Class", 
+                                           choices = c("All"), selected = "All", width = "100%"))
+                   ),
+                   uiOutput("domestic_racing_dashboard_ui"),
+                   comments_panel_ui("comments_race", "Domestic Racing"))
       )
     )
   )
 )
 
-##############################################################################################
+##############################################################################
 
 ### Server ###
 server <- function(input, output, session) {
   
-  if(Club_version){
-    clubs <- unique(Club_list$Club)
-  } else{
-    clubs <- c("all", sort(unique(db$Club)))
-  }
+  comments_rv <- reactiveVal(load_practitioner_comments())
+  selected_athlete_r <- reactive(input$athlete_ui)
   
+  comments_panel_server("comments_physiology",   "physiology",            selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_biomechanics", "biomechanics",          selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_msk",          "msk",                   selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_trunk",        "trunk",                 selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_strength",     "strength_conditioning", selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_jumps",        "jumps",                 selected_athlete_r, Athlete_ID, comments_rv)
+  comments_panel_server("comments_race",         "race",                  selected_athlete_r, Athlete_ID, comments_rv)
+  
+  clubs <- c("all", sort(unique(db$club)))
   updateSelectizeInput(session, "club_ui", choices = clubs, server = TRUE)
   
   format_split <- function(x) {
@@ -534,351 +540,380 @@ server <- function(input, output, session) {
   
   filtered_db <- reactive({
     req(input$club_ui)
-    if (input$club_ui == "all") db else db %>% filter(Club == input$club_ui)
+    if (input$club_ui == "all") db else db %>% dplyr::filter(club == input$club_ui)
   })
   
   observe({
     req(filtered_db())
-    athlete_choices <- sort(unique(filtered_db()$Name))
-    updateSelectizeInput(session, "athlete_ui", choices = athlete_choices, server = TRUE)
+    athlete_choices <- sort(unique(filtered_db()$name))
+    updateSelectizeInput(session, "athlete_ui", 
+                         choices = athlete_choices, server = TRUE)
   })
   
-  ### On-Water ###
+  # Download Handler for NSWIS Report Card (renders from in-memory data)
+  output$download_report_card <- downloadHandler(
+    filename = function() {
+      slug <- gsub("[^A-Za-z0-9]+", "_", input$athlete_ui %||% "athlete")
+      paste0("NSWIS_Report_Card_", slug, ".html")
+    },
+    content = function(file) {
+      req(input$athlete_ui)
+      
+      ath_row <- Athlete_ID %>% dplyr::filter(name == input$athlete_ui)
+      if (nrow(ath_row) == 0) ath_row <- Club_list %>% dplyr::filter(name == input$athlete_ui)
+      ath_id <- as.character(ath_row$athlete_id[1])
+      
+      rc_dir <- "data"
+      rd_file <- function(f) {
+        p <- file.path(rc_dir, f)
+        if (file.exists(p)) readr::read_csv(p, show_col_types = FALSE, locale = readr::locale(encoding = "UTF-8"), na = c("", "NA")) else NULL
+      }
+      
+      # Build live biomechanics data for the athlete from SQLite DB
+      ath_bio <- build_athlete_biomech_report_data(
+        ath_name = input$athlete_ui,
+        ath_id   = ath_id,
+        md       = Bio_MetaData,
+        db_path  = get_biomech_db_path()
+      )
+      
+      bio_dataset <- if (!is.null(ath_bio$biomech) && nrow(ath_bio$biomech) > 0) ath_bio$biomech else NULL
+      fc_dataset  <- if (!is.null(ath_bio$force_curve) && nrow(ath_bio$force_curve) > 0) ath_bio$force_curve else NULL
+      
+      in_mem_data <- list(
+        athletes    = Athletes_master,
+        benchmarks  = report_benchmarks,
+        msk         = if (!is.null(MSK_csv)) MSK_csv %>% mutate(athlete_id = as.character(athlete_id)) else NULL,
+        trunk       = if (!is.null(trunk_csv)) trunk_csv %>% mutate(athlete_id = as.character(athlete_id)) else NULL,
+        sandc       = if (!is.null(strength_test)) strength_test %>% mutate(athlete_id = as.character(athlete_id)) else NULL,
+        physiology  = if (!is.null(physiology_csv)) physiology_csv %>% mutate(athlete_id = as.character(athlete_id)) else NULL,
+        lactate     = if (!is.null(lactate_csv)) lactate_csv %>% mutate(athlete_id = as.character(athlete_id)) else NULL,
+        biomech     = bio_dataset,
+        force_curve = fc_dataset,
+        races       = domestic_races_db,
+        gms         = rd_file("gms.csv"),
+        comments    = comments_rv()
+      )
+      
+      if (!rmarkdown::pandoc_available()) {
+        p_quarto <- "C:/Program Files/RStudio/resources/app/bin/quarto/bin/tools"
+        if (dir.exists(p_quarto)) Sys.setenv(RSTUDIO_PANDOC = p_quarto)
+      }
+      
+      rmarkdown::render(
+        input = "NSWIS_Report_Card.Rmd",
+        output_file = file,
+        params = list(
+          athlete_id = ath_id,
+          data_sources = in_mem_data
+        ),
+        envir = new.env(parent = globalenv()),
+        quiet = TRUE
+      )
+    }
+  )
   
-  # Filter Biomechanics MetaData by Athlete Name #
-  Athlete_ids <- reactive({ req(input$athlete_ui)
-    MetaData %>% dplyr::filter(Name == input$athlete_ui) %>% 
-      dplyr::filter(Rate.Bin == input$set.Rate) })
+  
+  ### On-Water (Profile Tab) ###
+  
+  # Filter Biomechanics MetaData by Athlete Name
+  Athlete_ids <- reactive({
+    req(input$athlete_ui)
+    Bio_MetaData %>% dplyr::filter(Name == input$athlete_ui)
+  })
   
   observe({
-    updateSelectizeInput(session, "set.Boat", 
-                         choices = sort(unique(Athlete_ids()$BoatClass))) })
+    raw_ath_boats <- unique(Athlete_ids()$BoatClass)
+    ath_choices <- sort(intersect(raw_ath_boats, CANONICAL_BOAT_CLASSES))
+    if (length(ath_choices) == 0) ath_choices <- sort(raw_ath_boats[nzchar(raw_ath_boats) & !is.na(raw_ath_boats)])
+    cur_boat <- isolate(input$set.Boat)
+    sel_boat <- if (length(ath_choices) > 0) {
+      if (!is.null(cur_boat) && cur_boat %in% ath_choices) cur_boat else ath_choices[1]
+    } else character(0)
+    updateSelectizeInput(session, "set.Boat", choices = ath_choices, selected = sel_boat)
+  })
   
-  # Query Biomechanics DB & Filter SBS Data by Athlete #
+  Athlete_boat_ids <- reactive({
+    req(input$set.Boat)
+    Athlete_ids() %>% dplyr::filter(BoatClass == input$set.Boat)
+  })
+  
+  # Track previous rate selection to enforce mutual exclusivity without loops
+  prev_rate_selection <- reactiveVal("All Rates")
+  
+  observeEvent(Athlete_boat_ids(), {
+    req(Athlete_boat_ids())
+    avail_rates <- sort(unique(Athlete_boat_ids()$Rate.Bin))
+    avail_rates <- avail_rates[nzchar(avail_rates) & !is.na(avail_rates)]
+    rate_choices <- c("All Rates", avail_rates)
+    
+    current_sel <- isolate(input$set.Rate)
+    if (is.null(current_sel) || length(current_sel) == 0) {
+      sel <- "All Rates"
+    } else {
+      sel <- current_sel[current_sel %in% rate_choices]
+      if (length(sel) == 0) sel <- "All Rates"
+    }
+    
+    prev_rate_selection(sel)
+    updateSelectizeInput(session, "set.Rate", choices = rate_choices, selected = sel)
+  }, ignoreInit = FALSE)
+  
+  observeEvent(input$set.Rate, {
+    new_input <- input$set.Rate
+    current_prev <- prev_rate_selection()
+    
+    if (is.null(new_input) || length(new_input) == 0 || all(!nzchar(new_input))) {
+      new_sel <- "All Rates"
+    } else if ("All Rates" %in% new_input && length(new_input) > 1) {
+      if ("All Rates" %in% current_prev) {
+        new_sel <- setdiff(new_input, "All Rates")
+      } else {
+        new_sel <- "All Rates"
+      }
+    } else {
+      new_sel <- new_input
+    }
+    
+    if (!identical(sort(new_input), sort(new_sel))) {
+      prev_rate_selection(new_sel)
+      updateSelectizeInput(session, "set.Rate", selected = new_sel)
+    } else {
+      prev_rate_selection(new_sel)
+    }
+  }, ignoreNULL = FALSE, ignoreInit = TRUE)
+  
+  FilteredId <- reactive({
+    req(input$set.Rate, Athlete_boat_ids())
+    data <- Athlete_boat_ids()
+    
+    if (!"All Rates" %in% input$set.Rate) {
+      data <- data %>% dplyr::filter(Rate.Bin %in% input$set.Rate)
+    }
+    if (isTRUE(input$set.Only2km)) {
+      dist_num <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", as.character(data$Distance))))
+      rate_num <- suppressWarnings(as.numeric(data$Rating))
+      data <- data[!is.na(dist_num) & dist_num >= 1750 & dist_num <= 2250 &
+                   !is.na(rate_num) & rate_num >= 28, , drop = FALSE]
+    }
+    data
+  })
+  
+  # Filter SBS Data by Boat Class (keeps all rate benchmarks for boat class)
+  filtered_SBS <- reactive({
+    req(input$set.Boat)
+    SBS_ave %>% dplyr::filter(BoatClass == input$set.Boat)
+  })
+  
+  active_rate_bins <- reactive({
+    req(FilteredId())
+    bins <- sort(unique(FilteredId()$Rate.Bin))
+    bins[nzchar(bins) & !is.na(bins)]
+  })
+  
+  df_TS <- reactive({
+    req(input$athlete_ui, FilteredId()$SessionId)
+    fetch_ts_raw(FilteredId(), input$athlete_ui)
+  })
+  
   filtered_SBS_athlete <- reactive({
-    req(input$athlete_ui, input$set.Boat, Athlete_ids()$SessionId)
-    
-    Boat_ids <- reactive({Athlete_ids() %>% 
-      dplyr::filter(BoatClass == input$set.Boat)})
-    
-    ids_session <- as.character(paste(Boat_ids()$SessionId, collapse = ","))
-    ids_seatposition <- as.character(paste(Boat_ids()$SeatPosition, collapse = ","))
-    
-    ## Get Aperiodic Data ##
-    query <- paste0("SELECT SessionId,SeatPosition,Side,SwivelPower,MinAngle,MaxAngle,
-                    CatchSlip,FinishSlip,AngleMaxF,Angle07F FROM ",DBdirectory,
-                    ".aperiodic_athlete_data WHERE SessionId IN (", ids_session, " & ", ids_seatposition , ")")
-    Data <- DBI::dbGetQuery(mydb, query) %>% 
-      mutate(Length = abs(MinAngle) + MaxAngle,
-             EffectiveLength = Length-CatchSlip-FinishSlip,
-             Side = str_replace(Side, "Port", "Stroke"),
-             Side = str_replace(Side, "Stbd", "Bow")) %>% 
-      rename(CatchAngle = MinAngle,
-             FinishAngle = MaxAngle) %>%
-      select(-CatchSlip,-FinishSlip)
-    
-    Data <- merge(Athlete_ids(),Data,by = c("SessionId","SeatPosition"))
-    
-    Data <- Data %>% 
-      pivot_longer(cols = SwivelPower:EffectiveLength,
-                   names_to = 'Metric',
-                   values_to = 'Value')
-    return(Data)
+    req(input$athlete_ui, input$set.Boat, FilteredId()$SessionId)
+    data <- fetch_aperiodic_athlete_data(FilteredId(), input$athlete_ui)
+    attach_recovery_metrics(data, df_TS(), FilteredId())
   })
   
-  ## Length Metrics ##
-  
-  output$BoxPlot_Length <- renderPlot({
+  summary_metrics_data <- reactive({
+    req(filtered_SBS_athlete(), input$set.Boat)
+    if (nrow(filtered_SBS_athlete()) == 0) return(NULL)
     
-    validate(need(nrow(filtered_SBS_athlete()) > 0, 
-                  "Please select an option to view the Graph."))
+    rates_sel <- tryCatch({
+      if (!is.null(input$set.Rate) && !"All Rates" %in% input$set.Rate) {
+        input$set.Rate
+      } else {
+        active_rate_bins()
+      }
+    }, error = function(e) NULL)
     
-    Angle.Metrics <- c("EffectiveLength","CatchAngle","FinishAngle")
-    Angle.Metrics_labels <- c("Effective Length","Catch Angle","Finish Angle")
-    
-    # Process Athlete Raw Data
-    Data <- filtered_SBS_athlete() %>% 
-      dplyr::filter(Metric %in% Angle.Metrics) %>% 
-      mutate(Value = case_when(Metric == "CatchAngle" ~ Value*-1, TRUE ~ Value),
-             Metric_ordered = factor(Metric, 
-                                     levels = Angle.Metrics,
-                                     labels = Angle.Metrics_labels))
-    
-    # Process Aggregated Benchmark Data
-    Ave_data <- SBS_ave %>%
-      dplyr::filter(BoatClass == input$set.Boat) %>%
-      dplyr::filter(Rate.Bin == input$set.Rate) %>% 
-      dplyr::filter(Metric %in% Angle.Metrics,
-                    AgeGroup %in% c("SNR","U23")) %>% 
-      mutate(Mean = case_when(Metric == "CatchAngle" ~ Mean * -1, TRUE ~ Mean),
-             Metric_ordered = factor(Metric, 
-                                     levels = Angle.Metrics,
-                                     labels = Angle.Metrics_labels),
-             Side = str_replace(Side, "Port", "Stroke Ave"),
-             Side = str_replace(Side, "Stbd", "Bow Ave")) %>%
-      mutate(label = paste(Side, AgeGroup)) %>%
-      mutate(label = factor(label, 
-                            levels = c("Bow Ave U23", "Bow Ave SNR",
-                                       "Stroke Ave U23", "Stroke Ave SNR"))) %>%
-      mutate(fill_group = case_when(
-        str_detect(label, "SNR") ~ "SNR",
-        str_detect(label, "U23") ~ "U23",
-        TRUE ~ label))
-    
-    # Build the Side-by-Side Plot
-    ggplot() + 
-      # Left side: Athlete Raw Data Boxplot
-      geom_boxplot(data = Data, 
-                   aes(x = Side, y = Value, fill = Side), 
-                   coef = 0, 
-                   outliers = FALSE,
-                   width = 0.6) +
-      
-      # Right side: Benchmark Mean +/- SD Ranges using crossbars
-      geom_crossbar(data = Ave_data,
-                    aes(x = label, 
-                        y = Mean, 
-                        ymin = Mean - SD, 
-                        ymax = Mean + SD, 
-                        fill = fill_group),
-                    fatten = 2,       # Thickens the Mean line
-                    width = 0.4, 
-                    colour = "grey30") + 
-      
-      # Scaling and formatting
-      scale_x_discrete(labels = label_wrap(width = 5),
-                       guide = guide_axis(n.dodge = 1)) +
-      scale_fill_manual(values = c("SNR" = "gold",
-                                   "U23" = "lightblue",
-                                   "Bow" = "lightgreen",
-                                   "Stroke" = "red3")) +
-      theme(text = element_text(size = 13), 
-            legend.position = "none",
-            axis.title.x = element_blank(), 
-            axis.title.y = element_blank()) +
-      facet_wrap(~ Metric_ordered, scales = "free_y", nrow = 1)
-    
+    extract_summary_metrics(
+      ath_df = filtered_SBS_athlete(),
+      bench_df = filtered_SBS(),
+      boat_class = input$set.Boat,
+      raw_ts = tryCatch(df_TS(), error = function(e) NULL),
+      rate_bins = rates_sel
+    )
   })
   
-  ## Propulsion Metrics ##
-  
-  output$BoxPlot_Propulsion <- renderPlot({
+  rate_summaries_all <- reactive({
+    req(filtered_SBS_athlete(), input$set.Boat)
+    rates <- active_rate_bins()
+    if (length(rates) == 0) return(list())
+    ath_data <- filtered_SBS_athlete()
+    bench_data <- filtered_SBS()
+    raw_ts <- tryCatch(df_TS(), error = function(e) NULL)
     
-    validate(need(nrow(filtered_SBS_athlete()) > 0, 
-                  "Please select an option to view the Graph."))
-    
-    Power.Metrics <- c("SwivelPower","Angle07F","AngleMaxF")
-    Power.Metrics_labels <- c("Swivel Power","Angle @ 70% Force","Angle @ Max Force")
-    
-    # Process Athlete Raw Data
-    Data <- filtered_SBS_athlete() %>% 
-      dplyr::filter(Metric %in% Power.Metrics) %>%
-      mutate(Value = case_when(Metric %in% c("Angle07F","AngleMaxF") 
-                               ~ Value*-1, TRUE ~ Value)) %>% 
-      mutate(Metric_ordered = factor(Metric, 
-                                     levels = Power.Metrics,
-                                     labels = Power.Metrics_labels))
-    
-    # Process Aggregated Benchmark Data
-    Ave_data <- SBS_ave %>%
-      dplyr::filter(BoatClass == input$set.Boat) %>%
-      dplyr::filter(Rate.Bin == input$set.Rate) %>% 
-      dplyr::filter(Metric %in% Power.Metrics,
-                    AgeGroup %in% c("SNR","U23")) %>% 
-      mutate(Mean = case_when(Metric %in% c("Angle07F","AngleMaxF") 
-                              ~ Mean * -1, TRUE ~ Mean),
-             Metric_ordered = factor(Metric, 
-                                     levels = Power.Metrics,
-                                     labels = Power.Metrics_labels),
-             Side = str_replace(Side, "Port", "Stroke Ave"),
-             Side = str_replace(Side, "Stbd", "Bow Ave")) %>%
-      mutate(label = paste(Side, AgeGroup)) %>%
-      mutate(label = factor(label, 
-                            levels = c("Bow Ave U23", "Bow Ave SNR",
-                                       "Stroke Ave U23", "Stroke Ave SNR"))) %>%
-      mutate(fill_group = case_when(
-        str_detect(label, "SNR") ~ "SNR",
-        str_detect(label, "U23") ~ "U23",
-        TRUE ~ label))
-    
-    # Build the Side-by-Side Plot
-    ggplot() + 
-      # Left side: Athlete Raw Data Boxplot
-      geom_boxplot(data = Data, 
-                   aes(x = Side, y = Value, fill = Side), 
-                   coef = 0, 
-                   outliers = FALSE,
-                   width = 0.6) +
-      
-      # Right side: Benchmark Mean +/- SD Ranges using crossbars
-      geom_crossbar(data = Ave_data,
-                    aes(x = label, 
-                        y = Mean, 
-                        ymin = Mean - SD, 
-                        ymax = Mean + SD, 
-                        fill = fill_group),
-                    fatten = 2,       # Thickens the Mean line
-                    width = 0.4, 
-                    colour = "grey30") + # Clean border for benchmark blocks
-      
-      # Scaling and formatting
-      scale_x_discrete(labels = label_wrap(width = 5),
-                       guide = guide_axis(n.dodge = 1)) +
-      scale_fill_manual(values = c("SNR" = "gold",
-                                   "U23" = "lightblue",
-                                   "Bow" = "lightgreen",
-                                   "Stroke" = "red3")) +
-      theme(text = element_text(size = 13), 
-            legend.position = "none",
-            axis.title.x = element_blank(), 
-            axis.title.y = element_blank()) +
-      facet_wrap(~ Metric_ordered, scales = "free_y", nrow = 1)
-    
+    res <- list()
+    for (r in rates) {
+      ath_r <- ath_data %>% dplyr::filter(Rate.Bin == r)
+      if (nrow(ath_r) > 0) {
+        ts_r <- if (!is.null(raw_ts) && nrow(raw_ts) > 0) raw_ts %>% dplyr::filter(SessionId %in% unique(ath_r$SessionId)) else NULL
+        sm_r <- extract_summary_metrics(
+          ath_df = ath_r,
+          bench_df = bench_data,
+          boat_class = input$set.Boat,
+          raw_ts = ts_r,
+          rate_bins = r
+        )
+        if (!is.null(sm_r)) res[[r]] <- sm_r
+      }
+    }
+    res
   })
   
-  ### Trunk ###
+  # 1. Summary KPI Cards
+  output$SummaryCards <- renderUI({
+    shiny::validate(shiny::need(!is.null(summary_metrics_data()), "Please select an athlete and boat class with biomechanics data."))
+    render_summary_kpi_cards(summary_metrics_data())
+  })
   
-  filtered_df_trunk <- reactive({
-    req(input$athlete_ui, input$trunk_metric_ui)
+  # 2. Summary Archetype Classification
+  output$SummaryArchetype <- renderUI({
+    req(summary_metrics_data())
+    render_archetype_banner(summary_metrics_data())
+  })
+  
+  # 3. Biomechanical Fingerprint (Radar)
+  output$SummaryRadar <- renderPlotly({
+    shiny::validate(shiny::need(!is.null(summary_metrics_data()), "No Summary data available."))
+    sm <- summary_metrics_data()
+    ath_label <- paste0(input$athlete_ui, " (", input$set.Boat, ")")
     
-    ath_gender <- db %>% 
-      filter(Name == input$athlete_ui) %>% 
-      pull(Gender) %>% 
-      unique()
+    r_list <- rate_summaries_all()
+    show_multi <- is.null(input$set.Rate) || "All Rates" %in% input$set.Rate || length(input$set.Rate) > 1
+    if (show_multi && length(r_list) > 1) {
+      build_capability_radar(sm$Athlete, sm$Benchmark, ath_label, rate_metrics_list = r_list)
+    } else {
+      build_capability_radar(sm$Athlete, sm$Benchmark, ath_label)
+    }
+  })
+  
+  # 4. Core Capabilities & Stroke Profile Panels
+  output$SummaryPanels <- renderPlot({
+    shiny::validate(shiny::need(!is.null(summary_metrics_data()), "No Summary data available."))
+    render_summary_panels(summary_metrics_data())
+  })
+  
+  # 5. Boat-Class Efficiency Map
+  output$SummaryEfficiencyMap <- renderPlotly({
+    req(input$set.Boat)
+    rates_sel <- tryCatch({
+      if (!is.null(input$set.Rate) && !"All Rates" %in% input$set.Rate) input$set.Rate else NULL
+    }, error = function(e) NULL)
+    only_2km <- isTRUE(input$set.Only2km)
     
-    res <- df_trunk %>% 
-      filter(Name == input$athlete_ui | (Name == "Squad Mean" & Gender == ath_gender)) %>%
-      pivot_longer(cols = c(`Prone Endurance`, `Supine Endurance`, 
-                            `Left Side Hold`, `Right Side Hold`),
-                   names_to = "Metric", values_to = "value") %>%
-      mutate(Legend_Label = paste(Name, ifelse(is.na(Date), "", as.character(Date)), sep = "<br>"))
+    peers <- fetch_boatclass_efficiency_peers(
+      boat_class = input$set.Boat,
+      rate_bins = rates_sel,
+      only_2km = only_2km
+    )
+    shiny::validate(shiny::need(nrow(peers) > 0, "No Boat-Class peer sessions match the current filters."))
     
-    res <- res %>% 
-      left_join(benchmark_lookup %>% 
-                  filter(Gender == ath_gender), by = c("Metric" = "Test"))
+    sel_ids <- tryCatch(unique(FilteredId()$SessionId), error = function(e) character(0))
+    build_efficiency_map_plotly(
+      peers = peers,
+      sel_session_ids = sel_ids,
+      athlete_name = input$athlete_ui,
+      boat_class = input$set.Boat,
+      rates_sel = rates_sel,
+      only_2km = only_2km
+    )
+  })
+  
+  # 6. Metric Glossary & References Context
+  output$SummaryContext <- renderUI({
+    is_scull <- if (!is.null(input$set.Boat) && nzchar(input$set.Boat)) {
+      grepl("x", input$set.Boat, ignore.case = TRUE)
+    } else TRUE
+    render_summary_context(is_scull = is_scull)
+  })
+  
+  
+  ### MSK, Trunk & Physiology Dashboard Layouts ###
+  
+  output$physiology_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    HTML(render_physiology_dashboard_html(input$athlete_ui, physiology_csv, report_benchmarks, comments_rv(), Club_list))
+  })
+
+  output$msk_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    HTML(render_msk_dashboard_html(input$athlete_ui, MSK_csv, report_benchmarks, comments_rv()))
+  })
+  
+  output$trunk_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    HTML(render_trunk_dashboard_html(input$athlete_ui, trunk_csv, report_benchmarks, comments_rv()))
+  })
+  
+  output$strength_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    s_data <- if (exists("strength_test") && !is.null(strength_test) && nrow(strength_test) > 0) {
+      strength_test
+    } else if (exists("strength_csv") && !is.null(strength_csv) && nrow(strength_csv) > 0) {
+      strength_csv
+    } else NULL
     
-    if (input$trunk_metric_ui != "All") {
-      res <- res %>% filter(Metric == input$trunk_metric_ui)
+    HTML(render_strength_dashboard_html(input$athlete_ui, s_data, benchmark_lookup, Club_list))
+  })
+
+  output$jumps_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    j_data <- if (exists("FDecks_csv") && !is.null(FDecks_csv) && nrow(FDecks_csv) > 0) {
+      FDecks_csv
+    } else if (exists("strength_test") && !is.null(strength_test) && nrow(strength_test) > 0) {
+      strength_test
+    } else NULL
+    
+    HTML(render_jumps_dashboard_html(input$athlete_ui, j_data, benchmark_lookup, Club_list))
+  })
+
+  observe({
+    req(input$athlete_ui)
+    ath_name <- input$athlete_ui
+    aid <- NA
+    if (exists("Athlete_ID") && "name" %in% names(Athlete_ID)) {
+      match_row <- Athlete_ID[tolower(trimws(Athlete_ID$name)) == tolower(trimws(ath_name)), ]
+      if (nrow(match_row) > 0 && "athlete_id" %in% names(match_row)) {
+        aid <- as.character(match_row$athlete_id[1])
+      }
     }
     
-    res <- res %>% 
-      mutate(Legend_Label = ifelse(Name == "Squad Mean", "Squad Mean",
-                                   paste(Name, ifelse(is.na(Date), "", 
-                                                         as.character(Date)), 
-                                         sep = "<br>")),
-             Metric_Wrapped = gsub(" ", "<br>", Metric))
+    r_data <- domestic_races_db
     
-    return(res)
-  })
-  
-  
-  ### MSK ###
-  
-  filtered_df_MSK <- reactive({
-    req(input$athlete_ui, input$MSK_metric_ui)
-    
-    ath_gender <- db %>% 
-      filter(Name == input$athlete_ui) %>% 
-      pull(Gender) %>% 
-      unique()
-    
-    res <- df_MSK %>% 
-      filter(Name == input$athlete_ui | (Name == "Squad Mean" & Gender == ath_gender)) %>%
-      pivot_longer(cols = -c("Date","Name","Club","Gender"),
-                   names_to = "Metric", values_to = "value") %>%
-      mutate(Legend_Label = paste(Name, ifelse(is.na(Date), "", as.character(Date)), sep = "<br>"),
-              Metric = Metric %>%
-                       sub(" (left|right)$", "", ., ignore.case = TRUE)) %>%
-              group_by(Date,Name,Club,Gender,Metric) %>%
-              summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE))
-      )
-    
-    res <- res %>%
-      left_join(benchmark_lookup %>% filter(Gender == ath_gender), 
-                by = c("Metric" = "Test")) 
-    
-    if (input$MSK_metric_ui != "All") {
-      res <- res %>% filter(grepl(input$MSK_metric_ui, Metric, fixed = TRUE))
+    available_boats <- character(0)
+    if (!is.na(aid) && !is.null(r_data) && nrow(r_data) > 0 && "athlete_id" %in% names(r_data)) {
+      ath_races <- r_data[as.character(r_data$athlete_id) == as.character(aid), ]
+      if (nrow(ath_races) > 0 && "event" %in% names(ath_races)) {
+        evs <- na.omit(ath_races$event)
+        evs <- evs[nzchar(trimws(evs))]
+        available_boats <- sort(unique(trimws(evs)))
+      }
     }
     
-    res <- res %>% 
-      mutate(Legend_Label = ifelse(Name == "Squad Mean", "Squad Mean",
-                                   paste(Name, ifelse(is.na(Date), "", 
-                                                         as.character(Date)), 
-                                         sep = "<br>")),
-             Metric_Wrapped = gsub(" ", "<br>", Metric))
-    return(res)
+    choices <- if (length(available_boats) > 0) c("All", available_boats) else c("All")
+    cur_sel <- isolate(input$domestic_boat_class_ui)
+    new_sel <- if (!is.null(cur_sel) && cur_sel %in% choices) cur_sel else "All"
+    
+    updateSelectizeInput(session, "domestic_boat_class_ui", choices = choices, selected = new_sel)
+  })
+
+  output$domestic_racing_dashboard_ui <- renderUI({
+    req(input$athlete_ui)
+    boat_sel <- input$domestic_boat_class_ui
+    HTML(render_domestic_racing_dashboard_html(input$athlete_ui, domestic_races_db, Athlete_ID, boat_filter = boat_sel))
   })
   
   
-  ### Strength ###
-  
-  filtered_df_strength <- reactive({
-    req(input$athlete_ui, input$strength_metric_ui)
-    
-    ath_gender <- db %>% 
-      filter(Name == input$athlete_ui) %>% 
-      pull(Gender) %>% 
-      unique()
-    
-    res <- df_strength %>% 
-      filter(Name == input$athlete_ui | (Name == "Squad Mean" & Gender == ath_gender)) %>%
-      pivot_longer(cols = c(`Squat`, `Bench Pull`, `Deadlift`, `Bench Press`),
-                   names_to = "Metric", values_to = "value") %>%
-      mutate(Legend_Label = paste(Name, ifelse(is.na(Date), "", as.character(Date)), sep = "<br>"))
-    
-    res <- res %>%
-      left_join(benchmark_lookup %>% filter(Gender == ath_gender), 
-                by = c("Metric" = "Test")) 
-    
-    if (input$strength_metric_ui != "All") {
-      res <- res %>% filter(Metric == input$strength_metric_ui)
-    }
-    
-    res <- res %>% 
-      mutate(Legend_Label = ifelse(Name == "Squad Mean", "Squad Mean",
-                                   paste(Name, ifelse(is.na(Date), "", 
-                                                         as.character(Date)), 
-                                         sep = "<br>")))
-    return(res)
-  })
-  
-  
-   ### Force Decks ###
-   
-  filtered_df_FDecks <- reactive({
-    req(input$athlete_ui, input$FDecks_test_ui)
-    
-    ath_gender <- db %>% 
-      filter(Name == input$athlete_ui) %>% 
-      pull(Gender) %>% 
-      unique()
-    
-    res <- df_FDecks %>% 
-      filter(Name == input$athlete_ui | (Name == "Squad Mean" & Gender == ath_gender)) %>%
-      mutate(Legend_Label = paste(Name, ifelse(is.na(Date), "", 
-                                                  as.character(Date)), 
-                                  Test_Type, sep = "<br>"))
-    
-    res <- res %>%
-      left_join(benchmark_lookup %>% filter(Gender == ath_gender), 
-                by = c("Metric" = "Test")) 
-    
-    if (input$FDecks_test_ui != "All") {
-      res <- res %>% filter(Test_Type == input$FDecks_test_ui)
-    }
-    
-    res <- res %>% 
-      mutate(Legend_Label = ifelse(Name == "Squad Mean", "Squad Mean",
-                                   paste(Name, ifelse(is.na(Date), "", 
-                                                         as.character(Date)), 
-                                         sep = "<br>")),
-             Metric_Wrapped = gsub(" ", "<br>", Metric))
-    return(res)
-  })
-  
-  
-  ## Output Plots ##
+  ### Physiology Spider Plot ###
   
   output$spider <- renderPlotly({
     req(input$athlete_ui)
@@ -887,71 +922,72 @@ server <- function(input, output, session) {
     selected_athlete <- input$athlete_ui
     
     most_recent_profile_raw <- db %>%
-      filter(Name == selected_athlete) %>%
+      dplyr::filter(name == selected_athlete) %>%
       group_by(Test) %>%
-      slice_max(order_by = Date, n = 1, with_ties = FALSE) %>%
+      slice_max(order_by = date, n = 1, with_ties = FALSE) %>%
       ungroup() %>%
-      select(Name, Gender, Date, Test, Name_Label, Power, Score, Time_or_Split) %>%
+      select(name, sex, date, Test, Name_Label, Power, Score, Time_or_Split) %>%
       mutate(Test = as.character(Test))
     
     best_profile_raw <- db %>%
-      filter(Name == selected_athlete) %>%
+      dplyr::filter(name == selected_athlete) %>%
       group_by(Test) %>%
       slice_max(order_by = Score, n = 1, with_ties = FALSE) %>%
       ungroup() %>%
-      select(Name, Gender, Date, Test, Name_Label, Power, Score, Time_or_Split) %>%
+      select(name, sex, date, Test, Name_Label, Power, Score, Time_or_Split) %>%
       mutate(Test = as.character(Test))
     
     test_template <- tibble(Test = test_order)
     
     selected_gender <- db %>%
-      filter(Name == selected_athlete) %>%
+      dplyr::filter(name == selected_athlete) %>%
       slice(1) %>%
-      pull(Gender)
+      pull(sex)
     
     most_recent_profile <- test_template %>%
       left_join(most_recent_profile_raw, by = "Test") %>%
       mutate(
-        Name = coalesce(Name, selected_athlete),
-        Gender = coalesce(Gender, selected_gender),
+        name = coalesce(name, selected_athlete),
+        sex = coalesce(sex, selected_gender),
         Score = coalesce(Score, 0),
         Power = coalesce(Power, 0),
-        Time_or_Split = ifelse(is.na(Time_or_Split), "No data", as.character(Time_or_Split)),
-        Test = factor(Test, levels = test_order)
-      ) %>%
+        Time_or_Split = ifelse(is.na(Time_or_Split), 
+                               "No data", as.character(Time_or_Split)),
+        Test = factor(Test, levels = test_order)) %>%
       arrange(Test)
     
     best_profile <- test_template %>%
       left_join(best_profile_raw, by = "Test") %>%
       mutate(
-        Name = coalesce(Name, selected_athlete),
-        Gender = coalesce(Gender, selected_gender),
+        name = coalesce(name, selected_athlete),
+        sex = coalesce(sex, selected_gender),
         Score = coalesce(Score, 0),
         Power = coalesce(Power, 0),
-        Time_or_Split = ifelse(is.na(Time_or_Split), "No data", as.character(Time_or_Split)),
+        Time_or_Split = ifelse(is.na(Time_or_Split), 
+                               "No data", as.character(Time_or_Split)),
         Test = factor(Test, levels = test_order)
       ) %>%
       arrange(Test)
     
     benchmark_gender <- benchmark_lookup %>%
-      filter(Gender == selected_gender) %>%
+      dplyr::filter(sex == selected_gender) %>%
       mutate(Test = factor(Test, levels = test_order)) %>%
       arrange(Test)
     
-    junior_benchmark <- benchmark_gender %>% filter(Tier == "Junior") %>% arrange(Test)
-    u21_benchmark <- benchmark_gender %>% filter(Tier == "U21") %>% arrange(Test)
-    u23_benchmark <- benchmark_gender %>% filter(Tier == "U23") %>% arrange(Test)
-    senior_benchmark <- benchmark_gender %>% filter(Tier == "Senior") %>% arrange(Test)
+    junior_benchmark <- benchmark_gender %>% dplyr::filter(Tier == "Junior") %>% arrange(Test)
+    u21_benchmark <- benchmark_gender %>% dplyr::filter(Tier == "U21") %>% arrange(Test)
+    u23_benchmark <- benchmark_gender %>% dplyr::filter(Tier == "U23") %>% arrange(Test)
+    senior_benchmark <- benchmark_gender %>% dplyr::filter(Tier == "Senior") %>% arrange(Test)
     
     most_recent_vals <- most_recent_profile %>% arrange(Test) %>% pull(Score)
     most_recent_power <- most_recent_profile %>% arrange(Test) %>% pull(Power)
     most_recent_time <- most_recent_profile %>% arrange(Test) %>% pull(Time_or_Split)
-    most_recent_date <- most_recent_profile %>% arrange(Test) %>% pull(Date)
+    most_recent_date <- most_recent_profile %>% arrange(Test) %>% pull(date)
     
     best_vals <- best_profile %>% arrange(Test) %>% pull(Score)
     best_power <- best_profile %>% arrange(Test) %>% pull(Power)
     best_time <- best_profile %>% arrange(Test) %>% pull(Time_or_Split)
-    best_date <- best_profile %>% arrange(Test) %>% pull(Date)
+    best_date <- best_profile %>% arrange(Test) %>% pull(date)
     
     theta_vals <- c(test_order, test_order[1])
     
@@ -988,25 +1024,26 @@ server <- function(input, output, session) {
       "Score: ", most_recent_vals, "<br>",
       "Power: ", round(most_recent_power, 0), " W<br>",
       "Time/Split: ", format_split(most_recent_time), "<br>",
-      "Date: ", most_recent_date_label
-    )
+      "Date: ", most_recent_date_label)
     
     best_hover <- paste0(
       "<b>", theta_vals, "</b><br>",
       "Score: ", best_vals, "<br>",
       "Power: ", round(best_power, 0), " W<br>",
       "Time/Split: ", format_split(best_time), "<br>",
-      "Date: ", best_date_label
-    )
+      "Date: ", best_date_label)
     
-    junior_hover <- paste0("<b>", theta_vals, "</b><br>Score: 25<br>Power: ", round(junior_power,0), " W<br>", "Time/Split: ", junior_time)
-    u21_hover    <- paste0("<b>", theta_vals, "</b><br>Score: 50<br>Power: ", round(u21_power,0), " W<br>", "Time/Split: ", u21_time)
-    u23_hover    <- paste0("<b>", theta_vals, "</b><br>Score: 75<br>Power: ", round(u23_power,0), " W<br>", "Time/Split: ", u23_time)
-    senior_hover <- paste0("<b>", theta_vals, "</b><br>Score: 100<br>Power: ", round(senior_power,0), " W<br>", "Time/Split: ", senior_time)
+    junior_hover <- paste0("<b>", theta_vals, "</b><br>Score: 25<br>Power: ", 
+                           round(junior_power,0), " W<br>", "Time/Split: ", junior_time)
+    u21_hover    <- paste0("<b>", theta_vals, "</b><br>Score: 50<br>Power: ", 
+                           round(u21_power,0), " W<br>", "Time/Split: ", u21_time)
+    u23_hover    <- paste0("<b>", theta_vals, "</b><br>Score: 75<br>Power: ", 
+                           round(u23_power,0), " W<br>", "Time/Split: ", u23_time)
+    senior_hover <- paste0("<b>", theta_vals, "</b><br>Score: 100<br>Power: ", 
+                           round(senior_power,0), " W<br>", "Time/Split: ", senior_time)
     
     junior_col <- "#BDBDBD"; u21_col <- "#CD7F32"; u23_col <- "#2E8B57"; senior_col <- "#D4AF37"
     recent_col <- "#1F4E79"; best_col <- "#C00000"
-    
     
     plot_ly() %>%
       add_trace(type = "scatterpolar", mode = "lines",
@@ -1056,331 +1093,6 @@ server <- function(input, output, session) {
                                   showgrid = TRUE, 
                                   linecolor = "black")))
     
-  })
-  
-  output$trunk_plot_left <- renderPlotly({
-    req(filtered_df_trunk())
-    
-    data <- filtered_df_trunk() %>% 
-      dplyr::filter(Metric %in% c("Prone Endurance","Supine Endurance"))
-    
-    # Get benchmark values for the background band
-    o_low <- na.omit(data$OrangeLow)[1]
-    o_high <- na.omit(data$OrangeHigh)[1]
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    
-    ath_colors <- colorRampPalette(c("#0073b7", "#66b3ff"))(length(athlete_labels))
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        margin = list(l = 20, r = 20, b = 20, t = 10, pad = 3),
-        hovermode = "closest", 
-        hoverlabel = list(bgcolor = "white", font = list(size = 12)),
-        yaxis = list(tickangle = 0, automargin = TRUE, title = "Seconds"),
-        xaxis = list(title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "h",
-                      xanchor = "center", 
-                      x = 0.5,  
-                      y = 1.1,  
-                      yanchor = "bottom"
-        ),
-        shapes = list(
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(0, 255, 0, 0.2)", # Green
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = o_high, y1 = 200), 
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(255, 165, 0, 0.2)", # Orange
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = o_low, y1 = o_high), 
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(255, 0, 0, 0.2)", # Red
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = 0, y1 = o_low) 
-        )) %>% config(displayModeBar = FALSE)
-    
-  })
-  
-  output$trunk_plot_right <- renderPlotly({
-    req(filtered_df_trunk())
-    
-    data <- filtered_df_trunk() %>% 
-      dplyr::filter(Metric %in% c("Left Side Hold","Right Side Hold"))
-    
-    o_low <- na.omit(data$OrangeLow)[1]
-    o_high <- na.omit(data$OrangeHigh)[1]
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    
-    ath_colors <- colorRampPalette(c("#0073b7", "#66b3ff"))(length(athlete_labels))
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        margin = list(l = 20, r = 20, b = 20, t = 10, pad = 3),
-        yaxis = list(title = "Seconds"),
-        xaxis = list(tickangle = 0, automargin = TRUE, title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "h",   # Horizontal legend
-                      xanchor = "center",  # Anchor point for horizontal alignment
-                      x = 0.5,             # Center it (0 is left, 1 is right)
-                      y = 1.1,             # Position above plot (1 is top edge)
-                      yanchor = "bottom"   # Anchor point for vertical alignment
-        ),
-        shapes = list(
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(0, 255, 0, 0.2)", # Green
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = o_high, y1 = 150), 
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(255, 165, 0, 0.2)", # Orange
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = o_low, y1 = o_high), 
-          list(type = "rect", layer = "below",
-               fillcolor = "rgba(255, 0, 0, 0.2)", # Red
-               line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper",
-               y0 = 0, y1 = o_low) 
-        )
-      ) %>% config(displayModeBar = FALSE) 
-    
-  })
-  
-  output$MSK_plot <- renderPlotly({
-    data <- filtered_df_MSK()
-    req(nrow(data) > 0)
-    
-    # Get benchmark values safely now that we know data exists
-    tmp_low <- na.omit(data$OrangeLow)
-    tmp_high <- na.omit(data$OrangeHigh)
-    
-    # Handle fallback if benchmarks themselves are missing in lookup table
-    o_low  <- if (length(tmp_low)  > 0) as.numeric(tmp_low[1])  else 0
-    o_high <- if (length(tmp_high) > 0) as.numeric(tmp_high[1]) else 100
-    
-    all_labels <- unique(as.character(data$Legend_Label))
-    athlete_labels <- setdiff(all_labels, "Squad Mean")
-    ath_colors <- if (length(athlete_labels) > 0) colorRampPalette(c("#0073b7","#66b3ff"))(length(athlete_labels)) else character(0)
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    pal_vec <- pal[all_labels]
-    pal_vec[is.na(pal_vec)] <- "#999999"
-    buffer <- 10
-    min_y <- min(c((data$value - buffer), (o_low - buffer)), na.rm = TRUE)
-    max_y <- max(c((data$value + buffer), (o_high + buffer)), na.rm = TRUE)
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        yaxis = list(title = "Score", range=c(min_y,max_y)),
-        xaxis = list(tickangle = 0, automargin = TRUE, title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "v"),
-        shapes = if (input$MSK_metric_ui == "All") list() else list(
-          list(type = "rect", layer = "below", fillcolor = "rgba(0,255,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = o_high, y1 = max_y),
-          list(type = "rect", layer = "below", fillcolor = "rgba(255,165,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = o_low, y1 = o_high),
-          list(type = "rect", layer = "below", fillcolor = "rgba(255,0,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = min_y, y1 = o_low)
-        )
-      )
-  })
-  
-  output$strength_plot <- renderPlotly({
-    data <- filtered_df_strength()
-    req(nrow(data) > 0)
-    
-    # Get benchmark values safely now that we know data exists
-    tmp_low <- na.omit(data$OrangeLow)
-    tmp_high <- na.omit(data$OrangeHigh)
-    
-    # Handle fallback if benchmarks themselves are missing in lookup table
-    o_low  <- if (length(tmp_low)  > 0) as.numeric(tmp_low[1])  else 0
-    o_high <- if (length(tmp_high) > 0) as.numeric(tmp_high[1]) else 100
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    ath_colors <- if (length(athlete_labels) > 0) colorRampPalette(c("#0073b7","#66b3ff"))(length(athlete_labels)) else character(0)
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    pal_vec <- pal[all_labels]
-    pal_vec[is.na(pal_vec)] <- "#999999"
-    buffer <- 10
-    min_y <- min(c((data$value - buffer), (o_low - buffer)), na.rm = TRUE)
-    max_y <- max(c((data$value + buffer), (o_high + buffer)), na.rm = TRUE)
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric, 
-               y = ~value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        yaxis = list(title = "Load (kg)", range=c(min_y,max_y)),
-        xaxis = list(title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "v"),
-        shapes = if (input$strength_metric_ui == "All") list() else list(
-          list(type = "rect", layer = "below", fillcolor = "rgba(0,255,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = o_high, y1 = max_y),
-          list(type = "rect", layer = "below", fillcolor = "rgba(255,165,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = o_low, y1 = o_high),
-          list(type = "rect", layer = "below", fillcolor = "rgba(255,0,0,0.2)", line = list(width = 0),
-               x0 = 0, x1 = 1, xref = "paper", yref = "y", y0 = min_y, y1 = o_low)
-        )
-      )
-  })
-  
-  output$FDecks_plot_left <- renderPlotly({
-    data <- filtered_df_FDecks() %>% 
-      filter(Metric %in% c("Concentric Mean Force", "Concentric Peak Force")) %>%
-      group_by(Legend_Label,Metric_Wrapped) %>%
-      summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)))
-      
-    req(nrow(data) > 0)
-    
-    # Get benchmark values safely now that we know data exists
-    tmp_low <- na.omit(data$OrangeLow)
-    tmp_high <- na.omit(data$OrangeHigh)
-    
-    # Handle fallback if benchmarks themselves are missing in lookup table
-    o_low  <- if (length(tmp_low)  > 0) as.numeric(tmp_low[1])  else 0
-    o_high <- if (length(tmp_high) > 0) as.numeric(tmp_high[1]) else 100
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    ath_colors <- if (length(athlete_labels) > 0) colorRampPalette(c("#0073b7","#66b3ff"))(length(athlete_labels)) else character(0)
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    buffer <- 10
-    min_y <- min(c((data$Value - buffer), (o_low - buffer)), na.rm = TRUE)
-    max_y <- max(c((data$Value + buffer), (o_high + buffer)), na.rm = TRUE)
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~Value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        yaxis = list(title = "units [N]",range = c(min_y,max_y)),
-        xaxis = list(title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "v",
-                      font = list(size=10))
-      )
-  })
-  
-  output$FDecks_plot_mid <- renderPlotly({
-    data <- filtered_df_FDecks() %>% 
-      filter(Metric %in% c("Eccentric Deceleration Impulse","Concentric Impulse")) %>%
-      group_by(Legend_Label,Metric_Wrapped) %>%
-      summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)))
-    
-    req(nrow(data) > 0)
-    
-    # Get benchmark values safely now that we know data exists
-    tmp_low <- na.omit(data$OrangeLow)
-    tmp_high <- na.omit(data$OrangeHigh)
-    
-    # Handle fallback if benchmarks themselves are missing in lookup table
-    o_low  <- if (length(tmp_low)  > 0) as.numeric(tmp_low[1])  else 0
-    o_high <- if (length(tmp_high) > 0) as.numeric(tmp_high[1]) else 100
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    ath_colors <- if (length(athlete_labels) > 0) colorRampPalette(c("#0073b7","#66b3ff"))(length(athlete_labels)) else character(0)
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    buffer <- 10
-    min_y <- min(c((data$Value - buffer), (o_low - buffer)), na.rm = TRUE)
-    max_y <- max(c((data$Value + buffer), (o_high + buffer)), na.rm = TRUE)
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~Value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        yaxis = list(title = "Impulse [Ns]",range = c(min_y,max_y)),
-        xaxis = list(title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "v",
-                      font = list(size=10))
-      )
-  })
-  
-  output$FDecks_plot_right <- renderPlotly({
-    data <- filtered_df_FDecks() %>% 
-      filter(Metric == "Max Jump Height (Flight Time)") %>%
-      group_by(Legend_Label,Metric_Wrapped) %>%
-      summarise(across(where(is.numeric), \(x) mean(x, na.rm = TRUE)))
-      
-    req(nrow(data) > 0)
-    
-    # Get benchmark values safely now that we know data exists
-    tmp_low <- na.omit(data$OrangeLow)
-    tmp_high <- na.omit(data$OrangeHigh)
-    
-    # Handle fallback if benchmarks themselves are missing in lookup table
-    o_low  <- if (length(tmp_low)  > 0) as.numeric(tmp_low[1])  else 0
-    o_high <- if (length(tmp_high) > 0) as.numeric(tmp_high[1]) else 100
-    
-    all_labels <- unique(data$Legend_Label)
-    athlete_labels <- all_labels[all_labels != "Squad Mean"]
-    ath_colors <- if (length(athlete_labels) > 0) colorRampPalette(c("#0073b7","#66b3ff"))(length(athlete_labels)) else character(0)
-    
-    pal <- c(ath_colors, "#999999")
-    names(pal) <- c(athlete_labels, "Squad Mean")
-    
-    buffer <- 10
-    min_y <- min(c((data$Value - buffer), (o_low - buffer)), na.rm = TRUE)
-    max_y <- max(c((data$Value + buffer), (o_high + buffer)), na.rm = TRUE)
-    
-    plot_ly(data) %>%
-      add_bars(x = ~Metric_Wrapped, 
-               y = ~Value, 
-               color = ~Legend_Label,
-               colors = pal) %>% 
-      layout(
-        yaxis = list(title = "Height [cm]", range = c(min_y,max_y)),
-        xaxis = list(title = "", type = "category"),
-        barmode = 'group',
-        legend = list(orientation = "v",
-                      font = list(size=10))
-      )
   })
   
 }

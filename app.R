@@ -229,7 +229,8 @@ df_strength <- bind_rows(df_strength, strength_gender_means)
 
 
 # Step 3: MSK Screening
-AMS_MSK <- fetch_ams_event_data(form_name = "Rowing - MSK Screening")
+#AMS_MSK <- fetch_ams_event_data(form_name = "Rowing - MSK Screening")
+AMS_MSK <- NULL
 metric_list <- data.frame(test = c("Thoracic Rotation","Active Slump",
                                    "Thomas Hip Extension",
                                    "Hip Flexion","Hip Internal Rotation",

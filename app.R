@@ -129,7 +129,7 @@ domestic_races_db <- load_domestic_races()
 
 # Credentials #
 ams_un <- Sys.getenv("AMS_UN")
-ams_un <- "damien.o'meara"
+#ams_un <- "damien.o'meara"
 ams_pw <- Sys.getenv("AMS_PW")
 ams_url <- "ams.ausport.gov.au/nswis/"
 

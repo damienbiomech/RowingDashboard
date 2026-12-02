@@ -485,8 +485,10 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
 }
 
 render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_data, comments_data = NULL, athletes_data = NULL, part = c("all", "cards", "table")) {
+  part <- match.arg(part)
   if (is.null(phys_data) || nrow(phys_data) == 0) {
-    return('<div class="report-dashboard-container" style="margin-top: 15px;"><div class="callout callout-info" style="margin:10px 0;background:#fff;border-left:4px solid #00B0F0;padding:15px;border-radius:4px;"><h4 style="color:#001550;margin-top:0;">No Physiology Records</h4><p style="color:#5B6478;margin-bottom:0;">No physiology testing records were found.</p></div></div>')
+    if (part == "cards") return("")
+    return('<div class="callout callout-info" style="margin:10px 0;background:#fff;border-left:4px solid #00B0F0;padding:15px;border-radius:4px;"><h4 style="color:#001550;margin-top:0;">No Physiology Records</h4><p style="color:#5B6478;margin-bottom:0;">No physiology testing records were found.</p></div>')
   }
 
   ath_col <- if (!is.null(athletes_data)) {
@@ -511,7 +513,8 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     }
   }
   if (nrow(ph_df) == 0) {
-    return(sprintf('<div class="report-dashboard-container" style="margin-top: 15px;"><div class="callout callout-info" style="margin:10px 0;background:#fff;border-left:4px solid #00B0F0;padding:15px;border-radius:4px;"><h4 style="color:#001550;margin-top:0;">No Physiology Records</h4><p style="color:#5B6478;margin-bottom:0;">No physiology test records were found for <b>%s</b>.</p></div></div>', esc(ath_name)))
+    if (part == "cards") return("")
+    return(sprintf('<div class="callout callout-info" style="margin:10px 0;background:#fff;border-left:4px solid #00B0F0;padding:15px;border-radius:4px;"><h4 style="color:#001550;margin-top:0;">No Physiology Records</h4><p style="color:#5B6478;margin-bottom:0;">No physiology test records were found for <b>%s</b>.</p></div>', esc(ath_name)))
   }
 
   pb <- if (!is.null(benchmarks_data) && nrow(benchmarks_data) > 0 && "domain" %in% names(benchmarks_data)) {
@@ -542,8 +545,8 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     "2000 m avg power" = "2000 m avg power",
     "5000 m erg" = "5000 m ergometer",
     "30R20 distance" = "30 min rate 20 distance",
-    "VO2max" = "VOÃ¢ÂÂmax",
-    "VO2max (relative)" = "VOÃ¢ÂÂmax (relative)",
+    "VO2max" = "VO₂max",
+    "VO2max (relative)" = "VO₂max (relative)",
     "LT1 power" = "LT1 power (2 mmol)",
     "LT2 power" = "LT2 power (4 mmol)",
     "Peak power (7 strokes)" = "Peak power (7 strokes)",
@@ -569,15 +572,15 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     r <- ph_tbl[ph_tbl$test == t, , drop = FALSE]
     if (nrow(r) > 0 && !is.na(r$f[1])) r$f[1] else "n"
   }
-  fmt_time <- function(s) ifelse(is.na(s), "Ã¢ÂÂ", { s <- round(s, 1); sprintf("%d:%04.1f", as.integer(s %/% 60), s %% 60) })
+  fmt_time <- function(s) ifelse(is.na(s), "–", { s <- round(s, 1); sprintf("%d:%04.1f", as.integer(s %/% 60), s %% 60) })
 
   t2k <- phc("2000 m erg")
   t5k <- phc("5000 m erg")
   d30 <- phc("30R20 distance")
-  vo2_rel <- phc("VO2max (relative)")
-  vo2_abs <- phc("VO2max")
+  lt1 <- phc("LT1 power")
+  lt1_sub <- if (!is.na(bw) && bw > 0 && !is.na(lt1)) sprintf("%.2f W/kg", lt1 / bw) else "2 mmol"
   lt2 <- phc("LT2 power")
-  lt2_sub <- if (!is.na(bw) && bw > 0 && !is.na(lt2)) sprintf("%.2f W/kg", lt2 / bw) else "Ã¢ÂÂ"
+  lt2_sub <- if (!is.na(bw) && bw > 0 && !is.na(lt2)) sprintf("%.2f W/kg", lt2 / bw) else "4 mmol"
 
   kpi_tile <- function(label, val, unit, sub, f_cls) {
     u_html <- if (nzchar(unit)) sprintf("<small>%s</small>", esc(unit)) else ""
@@ -586,15 +589,15 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
   }
 
   kp <- paste0(
-    kpi_tile("2000 m erg", fmt_time(t2k), "", if (!is.na(t2k) && !is.na(phc("2000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t2k - phc("2000 m erg", "previous"), 1)) else "Ã¢ÂÂ", phf("2000 m erg")),
-    kpi_tile("5000 m erg", fmt_time(t5k), "", if (!is.na(t5k) && !is.na(phc("5000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t5k - phc("5000 m erg", "previous"), 1)) else "Ã¢ÂÂ", phf("5000 m erg")),
-    kpi_tile("30R20", fmt_num(d30), "m", if (is.na(d30) || d30 <= 0) "Ã¢ÂÂ" else sprintf("%s /500m avg", fmt_time(1800 / (d30 / 500))), phf("30R20 distance")),
-    kpi_tile("VOÃ¢ÂÂmax", fmt_num(vo2_rel, 1), "mL/kg/min", if (!is.na(vo2_abs)) sprintf("%s L/min", fmt_num(vo2_abs, 2)) else "Ã¢ÂÂ", phf("VO2max (relative)")),
+    kpi_tile("2000 m erg", fmt_time(t2k), "", if (!is.na(t2k) && !is.na(phc("2000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t2k - phc("2000 m erg", "previous"), 1)) else "–", phf("2000 m erg")),
+    kpi_tile("5000 m erg", fmt_time(t5k), "", if (!is.na(t5k) && !is.na(phc("5000 m erg", "previous"))) sprintf("%s s vs previous", sgn(t5k - phc("5000 m erg", "previous"), 1)) else "–", phf("5000 m erg")),
+    kpi_tile("30R20", fmt_num(d30), "m", if (is.na(d30) || d30 <= 0) "–" else sprintf("%s /500m avg", fmt_time(1800 / (d30 / 500))), phf("30R20 distance")),
+    kpi_tile("LT1 power", fmt_num(lt1), "W", lt1_sub, phf("LT1 power")),
     kpi_tile("LT2 power", fmt_num(lt2), "W", lt2_sub, phf("LT2 power"))
   )
 
   ph_fmt <- function(val, u = "") {
-    if (is.null(val) || length(val) == 0 || is.na(val)) return("Ã¢ÂÂ")
+    if (is.null(val) || length(val) == 0 || is.na(val)) return("–")
     if (identical(u, "s")) fmt_time(val)
     else if (u %in% c("mL/kg/min", "L/min")) fmt_num(val, 1)
     else fmt_num(val)
@@ -605,9 +608,9 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     tr_label <- paste0(esc(x$label), if (x$unit != "s" && nzchar(x$unit)) paste0(" (", esc(x$unit), ")") else "")
     tr_prev <- ph_fmt(x$previous, x$unit)
     tr_curr <- paste0("<b>", ph_fmt(x$current, x$unit), "</b>")
-    tr_tgt <- if (is.na(x$target)) "Ã¢ÂÂ" else ph_fmt(x$target, x$unit)
-    tr_pct <- if (is.na(x$pct)) "Ã¢ÂÂ" else sprintf("%.1f%%", x$pct)
-    tr_flag <- if (x$f == "n") "Ã¢ÂÂ" else pill(x$f)
+    tr_tgt <- if (is.na(x$target)) "–" else ph_fmt(x$target, x$unit)
+    tr_pct <- if (is.na(x$pct)) "–" else sprintf("%.1f%%", x$pct)
+    tr_flag <- if (x$f == "n") "–" else pill(x$f)
     sprintf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
             tr_label, tr_prev, tr_curr, tr_tgt, tr_pct, tr_flag)
   }, character(1))
@@ -619,7 +622,20 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
   }
   if (!nzchar(c_txt)) {
     c_txt <- sprintf("Physiology testing history across recorded sessions. Latest 2000m erg: %s (Benchmark: %s).",
-                     fmt_time(phc("2000 m erg")), if (is.na(phc("2000 m erg", "target"))) "Ã¢ÂÂ" else fmt_time(phc("2000 m erg", "target")))
+                     fmt_time(phc("2000 m erg")), if (is.na(phc("2000 m erg", "target"))) "–" else fmt_time(phc("2000 m erg", "target")))
+  }
+
+  table_markup <- paste0(
+    '<table class="rc" style="margin-bottom:0;"><thead><tr><th>Measure</th><th>Previous</th><th>Current</th><th>Benchmark</th><th>% Bench</th><th>Flag</th></tr></thead><tbody>',
+    paste(prows, collapse = ""),
+    '</tbody></table>'
+  )
+
+  if (part == "cards") {
+    return(paste0('<div class="kpis k5" style="margin: 12px 0 16px 0;">', kp, '</div>'))
+  }
+  if (part == "table") {
+    return(table_markup)
   }
 
   paste0(
@@ -627,9 +643,7 @@ render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_dat
     '<h2 class="sec">Physiology Snapshot</h2>',
     '<div class="kpis k5">', kp, '</div>',
     '<h2 class="sec">Testing Results</h2>',
-    '<table class="rc"><thead><tr><th>Measure</th><th>Previous</th><th>Current</th><th>Benchmark</th><th>% Bench</th><th>Flag</th></tr></thead><tbody>',
-    paste(prows, collapse = ""),
-    '</tbody></table>',
+    table_markup,
     '</div>'
   )
 }

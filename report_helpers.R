@@ -484,7 +484,7 @@ render_trunk_dashboard_html <- function(ath_name, trunk_data, benchmarks_data, c
   )
 }
 
-render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_data, comments_data = NULL, athletes_data = NULL) {
+render_physiology_dashboard_html <- function(ath_name, phys_data, benchmarks_data, comments_data = NULL, athletes_data = NULL, part = c("all", "cards", "table")) {
   if (is.null(phys_data) || nrow(phys_data) == 0) {
     return('<div class="report-dashboard-container" style="margin-top: 15px;"><div class="callout callout-info" style="margin:10px 0;background:#fff;border-left:4px solid #00B0F0;padding:15px;border-radius:4px;"><h4 style="color:#001550;margin-top:0;">No Physiology Records</h4><p style="color:#5B6478;margin-bottom:0;">No physiology testing records were found.</p></div></div>')
   }

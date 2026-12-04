@@ -36,7 +36,6 @@ get_ludis_csv <- function(filename, dataset_id,
 # Ensure dplyr functions are not masked by stats, signal, or data.table
 filter <- dplyr::filter
 lag <- dplyr::lag
-
 source("report_helpers.R")
 source("biomechanics_profile_helpers.R")
 init_dashboard_db()
@@ -52,7 +51,6 @@ Athletes_master <- get_ludis_csv('athletes.csv',dataset_id) %>%
 Club_list <- Athletes_master %>%
   mutate(sex = ifelse(toupper(substr(as.character(sex), 1, 1)) == "M", "Male", "Female"))
 Athlete_ID <- Club_list %>% select(athlete_id, name)
-print(Club_list)
 
 ###############################################################################
 
@@ -421,7 +419,7 @@ ui <- dashboardPage(
   dashboardHeader(title = "Rowing Dashboard", titleWidth = 230),
   dashboardSidebar(width = 230,
                    sidebarMenu(
-                     img(src="nswis_logo.jpg", width = "100%"),
+                     img(src="www/nswis_logo.jpg", width = "100%"),
                      selectizeInput("club_ui", label = "Club", choices = ""),
                      hr(),
                      selectizeInput("athlete_ui", label="Athlete", choices="")

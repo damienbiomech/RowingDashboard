@@ -52,6 +52,7 @@ Athletes_master <- get_ludis_csv('athletes.csv',dataset_id) %>%
 Club_list <- Athletes_master %>%
   mutate(sex = ifelse(toupper(substr(as.character(sex), 1, 1)) == "M", "Male", "Female"))
 Athlete_ID <- Club_list %>% select(athlete_id, name)
+print(Club_list)
 
 ###############################################################################
 
@@ -235,11 +236,11 @@ metric_list <- data.frame(test = c("Thoracic Rotation","Active Slump",
                                    "Hip Flexion","Hip Internal Rotation",
                                    "Ankle Dorsiflexion","Active Knee Extension Left","Active Knee Extension Right",
                                    "Sit & Reach","Long Sit Rockover"),
-                          unit = c("Â°","Â°",
-                                   "Â°",
-                                   "Â°","Â°",
-                                   "Â°","Â°",
-                                   "Â°",
+                          unit = c("ÃÂ°","ÃÂ°",
+                                   "ÃÂ°",
+                                   "ÃÂ°","ÃÂ°",
+                                   "ÃÂ°","ÃÂ°",
+                                   "ÃÂ°",
                                    "cm","cm"),
                           region = c("Thoracic / Rib", "Lumbar / Pelvis",
                                      "Hip",
@@ -533,7 +534,7 @@ ui <- dashboardPage(
                                            options = list(plugins = list("remove_button")), width = "100%")),
                      column(width = 3,
                             tags$div(style = "margin-top: 25px;",
-                                     checkboxInput("set.Only2km", label = "2km Pieces (≥28 spm)", value = FALSE)))
+                                     checkboxInput("set.Only2km", label = "2km Pieces (â¥28 spm)", value = FALSE)))
                    )),
                uiOutput("SummaryCards"),
                uiOutput("SummaryArchetype"),
@@ -602,12 +603,12 @@ server <- function(input, output, session) {
     club_lbl <- ""
     if (nzchar(ath) && exists("Club_list")) {
       m <- Club_list[tolower(trimws(Club_list$name)) == tolower(trimws(ath)), , drop = FALSE]
-      if (nrow(m) > 0 && !is.na(m$club[1])) club_lbl <- paste0(" · ", as.character(m$club[1]))
+      if (nrow(m) > 0 && !is.na(m$club[1])) club_lbl <- paste0(" Â· ", as.character(m$club[1]))
     }
     div(
       class = "print-only-header",
       div(style = "font-size:18px; font-weight:800; color:#001550;",
-          paste0("NSWIS Rowing Dashboard", if (nzchar(ath)) paste0(" — ", ath, club_lbl) else "")),
+          paste0("NSWIS Rowing Dashboard", if (nzchar(ath)) paste0(" â ", ath, club_lbl) else "")),
       div(style = "font-size:11px; color:#5B6478;",
           paste0("Printed ", format(Sys.Date(), "%d %b %Y")))
     )
